@@ -33,7 +33,7 @@ module.exports = async function handler(req, res) {
     const upcoming = (Array.isArray(events)?events:[])
       .filter(e => e.commence_time && new Date(e.commence_time).getTime() > now - 4*60*60*1000)
       .sort((a,b)=>new Date(a.commence_time)-new Date(b.commence_time))
-      .slice(0,6);
+      .slice(0,2);
     if (!upcoming.length) return res.status(200).json({ status:"no_games", message:"No upcoming or recently started NBA games were returned by the provider.", picks:[], eventsChecked:0, requestsRemaining:remaining, markets:MARKETS });
     const chunks = [];
     for (let i=0;i<upcoming.length;i+=2) chunks.push(upcoming.slice(i,i+2));
@@ -98,7 +98,7 @@ module.exports = async function handler(req, res) {
     const shortlist = positive.length?positive:picks.slice(0,5);
     return res.status(200).json({
       status:shortlist.length?"ok":"no_props",
-      message:shortlist.length?"Live player props returned. Rankings compare best available price with multi-book no-vig market consensus. Only points, rebounds and assists are queried to conserve free-plan credits.":"No matching player prop markets were returned. Check plan access, bookmakers and game timing.",
+      message:shortlist.length?"Live player props returned. Rankings compare best available price with multi-book no-vig market consensus. Only the next 2 games and points, rebounds and assists are queried to conserve free-plan credits.":"No matching player prop markets were returned. Check plan access, bookmakers and game timing.",
       generatedAt:new Date().toISOString(),eventsChecked:upcoming.length,marketsRequested:MARKETS,cacheHours:6,
       gamesWithProps:responses.filter(x=>x.data && (x.data.bookmakers||[]).length).length,
       requestsRemaining:creditsRemaining,creditsUsed,
