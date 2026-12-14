@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080d17">
+<title>SHURZY NBA PROPS AI</title>
+<style>
+:root{--bg:#080d17;--panel:#111b2b;--panel2:#162338;--line:#293a52;--muted:#91a4bf;--txt:#edf4ff;--mint:#63e3bd;--blue:#86b2ff;--gold:#f3c978;--red:#ff8797}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 75% -12%,#1b3c53 0,transparent 38%),var(--bg);color:var(--txt);font:14px/1.5 Inter,system-ui,Segoe UI,Arial}.wrap{max-width:1300px;margin:auto;padding:22px 18px 55px}
+header{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}.brand{font-size:21px;font-weight:950;letter-spacing:1.4px}.brand span{color:var(--mint)}.sub{font-size:10px;color:var(--muted);letter-spacing:1.5px}.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button,input,select{font:inherit;color:var(--txt);background:#101a29;border:1px solid var(--line);border-radius:9px;padding:9px 11px}button{cursor:pointer}button:hover{border-color:var(--mint)}button.primary{background:#163c37;border-color:#317a69;color:#d6fff4}.pill{font-size:11px;color:var(--muted);padding:7px 10px;border:1px solid var(--line);border-radius:20px}
+h1{font-size:clamp(27px,5vw,43px);line-height:1.08;margin:30px 0 8px}h1 em{font-style:normal;color:var(--mint)}.intro{color:var(--muted);max-width:820px;margin:0 0 16px}
+.notice{padding:11px 13px;border:1px solid #66502c;background:#292316;color:#f4d8a6;border-radius:11px;font-size:12px;margin:15px 0}
+.tabs{display:flex;gap:7px;overflow:auto;margin:18px 0 12px;padding-bottom:5px}.tab{white-space:nowrap;color:var(--muted);background:var(--panel);padding:9px 13px}.tab.active{color:var(--txt);border-color:var(--mint);background:#15342f}
+.panel{display:none}.panel.active{display:block}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.card{background:linear-gradient(145deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}.kicker{font-size:10px;color:var(--muted);letter-spacing:1px;text-transform:uppercase}.value{font-size:24px;font-weight:850;margin:5px 0}.hint{font-size:11px;color:var(--muted)}
+.section{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin:22px 0 11px}.section h2{font-size:18px;margin:0}.section p{color:var(--muted);font-size:12px;margin:3px 0 0}
+.games{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.game{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:14px}.gamehead,.gamefoot{display:flex;justify-content:space-between;color:var(--muted);font-size:11px;gap:8px}.teams{display:flex;justify-content:space-between;align-items:center;font-size:18px;font-weight:850;margin:15px 0}.live{color:var(--mint)}
+.tablewrap{overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--panel)}table{border-collapse:collapse;width:100%;min-width:760px}th,td{text-align:left;padding:11px 12px;border-bottom:1px solid var(--line);font-size:12px}th{color:var(--muted);background:#152236;font-weight:650}td{color:#e2ebfa}.positive{color:var(--mint)}.negative{color:var(--red)}
+.formgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}.formgrid label{display:grid;gap:5px;color:var(--muted);font-size:11px}.formgrid input,.formgrid select{width:100%;min-width:0}.twocol{display:grid;grid-template-columns:1fr 1fr;gap:11px}.empty{padding:22px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:12px}.marketchips{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0}.marketchips button{font-size:11px;padding:7px 10px}.result{margin-top:12px}.resultgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.resultgrid .card{padding:11px}.resultgrid .value{font-size:20px}
+footer{margin-top:28px;border-top:1px solid var(--line);padding-top:15px;color:var(--muted);font-size:11px}
+@media(max-width:850px){.grid{grid-template-columns:repeat(2,1fr)}.games{grid-template-columns:repeat(2,1fr)}.twocol{grid-template-columns:1fr}}
+@media(max-width:560px){.wrap{padding:16px 12px 35px}.games{grid-template-columns:1fr}.formgrid{grid-template-columns:repeat(2,1fr)}.resultgrid{grid-template-columns:repeat(2,1fr)}}
+</style></head>
+<body><main class="wrap">
+<header><div><div class="brand">SHURZY <span>NBA PROPS AI</span></div><div class="sub">LIVE SCOREBOARD · PLAYER PROP LAB · EDGE ANALYSIS</div></div><div class="actions"><span class="pill" id="feedState">Checking scoreboard…</span><button class="primary" id="refresh">↻ Refresh data</button></div></header>
+<h1>Find the <em>edge.</em></h1><p class="intro">NBA game center and player-prop research dashboard. Compare a prop line with recent game results, calculate break-even odds and rank the strongest statistical edges.</p>
+<div class="notice"><b>Data status:</b> NBA scoreboard is retrieved from ESPN when available. No sportsbook prop-lines or licensed player-log provider is connected yet. Enter a current line and verified recent results in Prop Lab; the tool will calculate a historical hit rate, not invent a live line or claim a guaranteed prediction.</div>
+<nav class="tabs"><button class="tab active" data-tab="overview">Overview</button><button class="tab" data-tab="games">Games</button><button class="tab" data-tab="props">Prop Lab · All Markets</button><button class="tab" data-tab="rankings">Edge Rankings</button><button class="tab" data-tab="guide">How it works</button></nav>
+<section class="panel active" id="overview">
+<div class="grid">
+<div class="card"><div class="kicker">Games today</div><div class="value" id="gameCount">—</div><div class="hint">ESPN scoreboard feed</div></div>
+<div class="card"><div class="kicker">Live games</div><div class="value" id="liveCount">—</div><div class="hint">Currently in progress</div></div>
+<div class="card"><div class="kicker">Props analyzed</div><div class="value" id="propCount">0</div><div class="hint">This browser session</div></div>
+<div class="card"><div class="kicker">Top historical edge</div><div class="value" id="topEdge">—</div><div class="hint">From props you entered</div></div>
+</div>
+<div class="section"><div><h2>Today's NBA slate</h2><p>Scores and scheduled matchups · auto-refresh every 60 seconds</p></div><button id="viewGames">View schedule →</button></div>
+<div class="games" id="featuredGames"><div class="empty">Loading games…</div></div>
+</section>
+<section class="panel" id="games">
+<div class="section"><div><h2>NBA schedule</h2><p id="scheduleDate">Today's games</p></div><div class="actions"><button id="prevDay">← Previous</button><input type="date" id="gameDate"><button id="nextDay">Next →</button></div></div>
+<div class="games" id="allGames"><div class="empty">Loading schedule…</div></div>
+</section>
+<section class="panel" id="props">
+<div class="section"><div><h2>Player Prop Analyzer</h2><p>Choose any market, add the sportsbook line and paste recent game results (newest first).</p></div></div>
+<div class="card">
+<div class="formgrid">
+<label>Player name<input id="player" placeholder="e.g. Jayson Tatum"></label>
+<label>Team<input id="team" placeholder="e.g. BOS"></label>
+<label>Market<select id="market"><option>Points (PTS)</option><option>Rebounds (REB)</option><option>Assists (AST)</option><option>3-Pointers Made (3PM)</option><option>Points + Rebounds (PR)</option><option>Points + Assists (PA)</option><option>Rebounds + Assists (RA)</option><option>Points + Rebounds + Assists (PRA)</option><option>Steals (STL)</option><option>Blocks (BLK)</option><option>Turnovers (TO)</option><option>Fantasy Points</option></select></label>
+<label>Prop line<input id="line" type="number" step="0.5" placeholder="e.g. 27.5"></label>
+<label>Over odds (American)<input id="overOdds" type="number" value="-110"></label>
+<label>Under odds (American)<input id="underOdds" type="number" value="-110"></label>
+<label>Recent game results<input id="samples" placeholder="28, 31, 22, 30, 26"></label>
+<label>Sample size<input id="sampleSize" type="number" min="1" max="30" value="5"></label>
+</div>
+<div class="marketchips"><button data-market="Points (PTS)">PTS</button><button data-market="Rebounds (REB)">REB</button><button data-market="Assists (AST)">AST</button><button data-market="3-Pointers Made (3PM)">3PM</button><button data-market="Points + Rebounds + Assists (PRA)">PRA</button><button data-market="Steals (STL)">STL</button><button data-market="Blocks (BLK)">BLK</button></div>
+<div class="actions"><button class="primary" id="analyze">Analyze prop</button><button id="clear">Clear form</button></div>
+<div class="result" id="analysisResult"><div class="empty">Enter a player, market, line and recent results to calculate the historical hit rate and break-even edge.</div></div>
+</div>
+<div class="notice">Historical hit rate = number of entered games above/below the line ÷ valid sample. Pushes are excluded. This is a small-sample descriptive statistic, not a calibrated AI projection. Odds must be entered in American format.</div>
+</section>
+<section class="panel" id="rankings">
+<div class="section"><div><h2>Edge Rankings</h2><p>Your analyzed props ranked by historical edge versus the selected side's break-even rate.</p></div><button id="clearRankings">Clear rankings</button></div>
+<div class="tablewrap"><table><thead><tr><th>RANK</th><th>PLAYER</th><th>MARKET</th><th>LINE</th><th>SIDE</th><th>HIT RATE</th><th>BREAK-EVEN</th><th>EDGE</th><th>SAMPLE</th></tr></thead><tbody id="rankingRows"><tr><td colspan="9" class="hint">No props analyzed yet.</td></tr></tbody></table></div>
+</section>
+<section class="panel" id="guide">
+<div class="section"><div><h2>How SHURZY calculates an edge</h2><p>Transparent calculations — no made-up live lines.</p></div></div>
+<div class="twocol">
+<div class="card"><h3>Break-even percentage</h3><p class="hint">For negative American odds: abs(odds) ÷ (abs(odds) + 100). For positive odds: 100 ÷ (odds + 100).</p><p>Example: -110 odds = 52.38% break-even.</p></div>
+<div class="card"><h3>Historical edge</h3><p class="hint">Historical hit rate minus break-even percentage. If 4 of 5 results clear the line, hit rate is 80% and edge versus -110 is +27.62 percentage points.</p></div>
+<div class="card"><h3>All Markets</h3><p class="hint">PTS, REB, AST, 3PM, PR, PA, RA, PRA, STL, BLK, turnovers and fantasy points are available. Combined markets require you to enter the combined stat for each game.</p></div>
+<div class="card"><h3>What is not connected yet</h3><p class="hint">Automated sportsbook odds, prop lines, player game logs, injuries, confirmed starters and team defense rankings need a verified data provider/API. The site does not pretend those feeds are live.</p></div>
+</div>
+</section>
+<footer>SHURZY NBA PROPS AI · Independent research tool. Not affiliated with the NBA, ESPN or any sportsbook. Historical results do not guarantee future performance. Verify lines, odds, injuries and statistics with their original providers.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);let currentDate=new Date();let analyses=[];
+const dateKey=d=>d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');
+const isoDate=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+function tab(n){document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===n));document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id===n))}
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>tab(b.dataset.tab)));$('viewGames').onclick=()=>tab('games');
+document.querySelectorAll('[data-market]').forEach(b=>b.onclick=()=>{$('market').value=b.dataset.market;tab('props')});
+function gameCard(g){const c=g.competitions?.[0];if(!c)return '';const a=c.competitors||[];const away=a.find(x=>x.homeAway==='away')||a[0]||{};const home=a.find(x=>x.homeAway==='home')||a[1]||{};const state=c.status?.type?.state||'pre';const status=c.status?.type?.shortDetail||c.status?.type?.description||'Scheduled';const clock=c.status?.type?.completed?'Final':state==='in'?status:(c.date?new Date(c.date).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):status);const nm=x=>x.team?.abbreviation||x.team?.shortDisplayName||'TBD';return '<article class="game"><div class="gamehead"><span>'+ (c.venue?.fullName||'NBA GAME')+'</span><span class="'+(state==='in'?'live':'')+'">'+clock+'</span></div><div class="teams"><span>'+nm(away)+' <small>'+(away.score??'—')+'</small></span><span class="hint">@</span><span>'+nm(home)+' <small>'+(home.score??'—')+'</small></span></div><div class="gamefoot"><span>'+ (away.team?.displayName||'')+'</span><span>'+(home.team?.displayName||'')+'</span></div></article>'}
+async function loadGames(){const date=dateKey(currentDate);$('feedState').textContent='Loading ESPN scoreboard…';$('scheduleDate').textContent=currentDate.toLocaleDateString(undefined,{weekday:'long',year:'numeric',month:'long',day:'numeric'});$('gameDate').value=isoDate(currentDate);try{const res=await fetch('https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates='+date,{cache:'no-store'});if(!res.ok)throw Error('Feed unavailable');const data=await res.json();const ev=data.events||[];const cards=ev.map(gameCard).join('');$('allGames').innerHTML=cards||'<div class="empty">No games listed for this date.</div>';if(date===dateKey(new Date())){$('featuredGames').innerHTML=ev.slice(0,6).map(gameCard).join('')||'<div class="empty">No games scheduled today.</div>';$('gameCount').textContent=ev.length;$('liveCount').textContent=ev.filter(e=>e.status?.type?.state==='in').length}else $('featuredGames').innerHTML='<div class="empty">Select today in Games to view today’s slate.</div>';$('feedState').textContent='ESPN scoreboard connected · '+new Date().toLocaleTimeString()}catch(e){$('feedState').textContent='Scoreboard unavailable';$('allGames').innerHTML='<div class="empty">Could not load scoreboard. Check connection and refresh.</div>';$('featuredGames').innerHTML='<div class="empty">Live scoreboard is currently unavailable.</div>';$('gameCount').textContent='—';$('liveCount').textContent='—'}}
+$('refresh').onclick=loadGames;$('prevDay').onclick=()=>{currentDate.setDate(currentDate.getDate()-1);loadGames()};$('nextDay').onclick=()=>{currentDate.setDate(currentDate.getDate()+1);loadGames()};$('gameDate').onchange=e=>{if(e.target.value){currentDate=new Date(e.target.value+'T12:00:00');loadGames()}};
+function breakEven(o){o=Number(o);if(!Number.isFinite(o)||o===0)return NaN;return o<0?Math.abs(o)/(Math.abs(o)+100):100/(o+100)}
+function oddsText(o){return (Number(o)>0?'+':'')+Number(o)}
+function analyze(){const name=$('player').value.trim(),market=$('market').value,line=Number($('line').value),vals=$('samples').value.split(/[,s]+/).filter(Boolean).map(Number);const over=Number($('overOdds').value),under=Number($('underOdds').value);if(!name||!Number.isFinite(line)||!vals.length||vals.some(v=>!Number.isFinite(v))){$('analysisResult').innerHTML='<div class="empty">Please enter player, valid line and comma-separated numeric results.</div>';return}const n=Math.min(vals.length,Math.max(1,Number($('sampleSize').value)||vals.length));const s=vals.slice(0,n);const overN=s.filter(v=>v>line).length,underN=s.filter(v=>v<line).length,push=s.length-overN-underN;const choices=[{side:'OVER',hits:overN,odds:over},{side:'UNDER',hits:underN,odds:under}].map(x=>({...x,rate:x.hits/(s.length-push||1),be:breakEven(x.odds)}));const pick=choices.filter(x=>Number.isFinite(x.be)).sort((a,b)=>(b.rate-b.be)-(a.rate-a.be))[0];const edge=pick?100*(pick.rate-pick.be):NaN;const rec={name,market,line,side:pick?.side||'—',rate:pick?.rate||0,be:pick?.be||0,edge:Number.isFinite(edge)?edge:0,n:s.length-push,values:s.join(', '),team:$('team').value.trim(),odds:pick?.odds};analyses.unshift(rec);renderRanks();$('propCount').textContent=analyses.length;$('topEdge').textContent=analyses.length?(analyses[0].edge>=0?'+':'')+analyses[0].edge.toFixed(1)+'%':'—';$('analysisResult').innerHTML='<div class="resultgrid"><div class="card"><div class="kicker">Historical side</div><div class="value">'+rec.side+'</div><div class="hint">'+name+' · '+market+'</div></div><div class="card"><div class="kicker">Historical hit rate</div><div class="value">'+(rec.rate*100).toFixed(1)+'%</div><div class="hint">'+pick.hits+' hits / '+rec.n+' decisions</div></div><div class="card"><div class="kicker">Break-even</div><div class="value">'+(rec.be*100).toFixed(1)+'%</div><div class="hint">Odds '+oddsText(rec.odds)+'</div></div><div class="card"><div class="kicker">Historical edge</div><div class="value '+(rec.edge>=0?'positive':'negative')+'">'+(rec.edge>=0?'+':'')+rec.edge.toFixed(1)+'%</div><div class="hint">Hit rate minus break-even</div></div></div><p class="hint">Sample: '+s.length+' games · '+push+' pushes excluded. This is a historical sample rate, not an AI forecast or guarantee.</p>'}
+function renderRanks(){const rows=analyses.slice().sort((a,b)=>b.edge-a.edge);$('rankingRows').innerHTML=rows.length?rows.map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+r.name+(r.team?' · '+r.team:'')+'</td><td>'+r.market+'</td><td>'+r.line+'</td><td>'+r.side+'</td><td>'+(r.rate*100).toFixed(1)+'%</td><td>'+(r.be*100).toFixed(1)+'%</td><td class="'+(r.edge>=0?'positive':'negative')+'">'+(r.edge>=0?'+':'')+r.edge.toFixed(1)+'%</td><td>'+r.n+'</td></tr>').join(''):'<tr><td colspan="9" class="hint">No props analyzed yet.</td></tr>'}
+$('analyze').onclick=analyze;$('clear').onclick=()=>{['player','team','line','samples'].forEach(id=>$(id).value='');$('overOdds').value='-110';$('underOdds').value='-110';$('analysisResult').innerHTML='<div class="empty">Form cleared.</div>'};$('clearRankings').onclick=()=>{analyses=[];$('propCount').textContent='0';$('topEdge').textContent='—';renderRanks()};
+loadGames();setInterval(loadGames,60000);
+</script></body></html>
