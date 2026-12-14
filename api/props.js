@@ -1,9 +1,6 @@
 const SPORT = "basketball_nba";
 const MARKETS = [
-  "player_points","player_rebounds","player_assists","player_threes",
-  "player_points_rebounds_assists","player_points_rebounds",
-  "player_points_assists","player_rebounds_assists",
-  "player_blocks","player_steals","player_turnovers"
+  "player_points","player_rebounds","player_assists"
 ];
 const LABELS = {
   player_points:"Points", player_rebounds:"Rebounds", player_assists:"Assists",
@@ -17,7 +14,7 @@ const decimal = (price) => price > 0 ? 1 + price/100 : 1 + 100/(-price);
 const american = (price) => price > 0 ? "+"+price : String(price);
 
 module.exports = async function handler(req, res) {
-  res.setHeader("Cache-Control", "s-maxage=60, stale-while-revalidate=30");
+  res.setHeader("Cache-Control", "s-maxage=21600, stale-while-revalidate=21600");
   res.setHeader("Access-Control-Allow-Origin", "*");
   if (req.method !== "GET") return res.status(405).json({ error:"Method not allowed" });
   const key = process.env.ODDS_API_KEY;
@@ -48,11 +45,11 @@ module.exports = async function handler(req, res) {
         const text = await r.text();
         if (!r.ok) return { event, error:{status:r.status, detail:text.slice(0,450)} };
         let data; try { data=JSON.parse(text); } catch { return {event,error:{status:502,detail:"Provider returned invalid JSON"}}; }
-        return { event, data };
+        return { event, data, creditsUsed:Number(r.headers.get("x-requests-used")||0), creditsRemaining:r.headers.get("x-requests-remaining") };
       }));
       responses.push(...batch);
     }
-    const errors = responses.filter(x=>x.error);
+    const errors = responses.filter(x=>x.error);\n    const creditsUsed = responses.reduce((sum,x)=>sum+(x.creditsUsed||0),0);\n    const remainingValues = responses.map(x=>x.creditsRemaining).filter(x=>x!==null&&x!==undefined).map(Number);\n    const creditsRemaining = remainingValues.length ? Math.min(...remainingValues) : null;
     const groups = new Map();
     for (const item of responses) {
       if (!item.data) continue;
@@ -92,7 +89,7 @@ module.exports = async function handler(req, res) {
           side:side.toUpperCase(),bestOdds:american(best[side]),bestBook:best.book,
           breakEvenPct:+(breakEven*100).toFixed(2),marketFairPct:+(fair*100).toFixed(2),
           marketPriceEdge:+edge.toFixed(2),books:g.books.length,
-          note:"Compared with the average no-vig probability across returned books; this is a market-price comparison, not a player-stat projection."
+          note:side.toUpperCase()+" was ranked because the best available "+side.toUpperCase()+" price has a lower break-even probability than the average no-vig market consensus by "+edge.toFixed(2)+" percentage points. This is price-shopping value only; no player-stat projection, recent-form trend, injury adjustment or matchup analysis is included."
         });
       }
     }
@@ -101,10 +98,10 @@ module.exports = async function handler(req, res) {
     const shortlist = positive.length?positive:picks.slice(0,5);
     return res.status(200).json({
       status:shortlist.length?"ok":"no_props",
-      message:shortlist.length?"Live player props returned. Rankings compare best available price with multi-book no-vig market consensus.":"No matching player prop markets were returned. Check plan access, bookmakers and game timing.",
-      generatedAt:new Date().toISOString(),eventsChecked:upcoming.length,
+      message:shortlist.length?"Live player props returned. Rankings compare best available price with multi-book no-vig market consensus. Only points, rebounds and assists are queried to conserve free-plan credits.":"No matching player prop markets were returned. Check plan access, bookmakers and game timing.",
+      generatedAt:new Date().toISOString(),eventsChecked:upcoming.length,marketsRequested:MARKETS,cacheHours:6,
       gamesWithProps:responses.filter(x=>x.data && (x.data.bookmakers||[]).length).length,
-      requestsRemaining:responses.map(x=>x.data?null:x.error?.status).filter(Boolean).length?remaining:remaining,
+      requestsRemaining:creditsRemaining,creditsUsed,
       providerErrors:errors.slice(0,3),markets:MARKETS,picks:shortlist
     });
   } catch (e) {
