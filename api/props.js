@@ -49,7 +49,7 @@ module.exports = async function handler(req, res) {
       }));
       responses.push(...batch);
     }
-    const errors = responses.filter(x=>x.error);\n    const creditsUsed = responses.reduce((sum,x)=>sum+(x.creditsUsed||0),0);\n    const remainingValues = responses.map(x=>x.creditsRemaining).filter(x=>x!==null&&x!==undefined).map(Number);\n    const creditsRemaining = remainingValues.length ? Math.min(...remainingValues) : null;
+    const errors = responses.filter(x=>x.error);    const creditsUsed = responses.reduce((sum,x)=>sum+(x.creditsUsed||0),0);    const remainingValues = responses.map(x=>x.creditsRemaining).filter(x=>x!==null&&x!==undefined).map(Number);    const creditsRemaining = remainingValues.length ? Math.min(...remainingValues) : null;
     const groups = new Map();
     for (const item of responses) {
       if (!item.data) continue;
