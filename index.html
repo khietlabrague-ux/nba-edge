@@ -110,11 +110,11 @@ async function loadDailyPicks(){
     }
     status.textContent=data.message+' Games checked: '+data.eventsChecked+'.';
     box.innerHTML=data.picks.map((p,i)=>'<article class="pickcard"><div class="picktop"><span class="tag">#'+(i+1)+' · '+p.side+'</span><span class="hint">'+p.books+' books</span></div><div class="pickname">'+escapeHtml(p.player)+'</div><div class="pickmeta">'+escapeHtml(p.marketLabel)+' · '+p.line+' · '+escapeHtml(p.matchup)+'</div><div class="pickstats"><div><b>'+p.bestOdds+'</b><span>Best odds</span></div><div><b>'+escapeHtml(p.bestBook)+'</b><span>Best book</span></div><div><b class="'+(p.marketPriceEdge>=0?'positive':'negative')+'">'+(p.marketPriceEdge>=0?'+':'')+p.marketPriceEdge+'%</b><span>Market price edge</span></div></div><p class="picknote">Market fair: '+p.marketFairPct+'% · Break-even at best price: '+p.breakEvenPct+'%. '+escapeHtml(p.note)+'</p></article>').join('');
-    updated.textContent='Updated '+new Date(data.generatedAt).toLocaleString()+(data.requestsRemaining?' · API credits remaining: '+data.requestsRemaining:'');
+    updated.textContent='Updated '+new Date(data.generatedAt).toLocaleString()+' · Credits used this refresh: '+(data.creditsUsed??'not reported')+' · Credits remaining: '+(data.requestsRemaining??'not reported')+' · Results cached up to 6 hours to conserve credits.';
   }catch(e){status.textContent='Could not load live props: '+e.message;box.innerHTML='<div class="empty">The live prop feed is unavailable. Check that ODDS_API_KEY is saved in Vercel and that the provider plan supports NBA player props. After changing environment variables, redeploy the project.</div>';updated.textContent='';}
 }
 function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 $('refreshPicks').onclick=loadDailyPicks;
 $('refresh').addEventListener('click',loadDailyPicks);
-loadGames();loadDailyPicks();setInterval(loadGames,60000);setInterval(loadDailyPicks,180000);
+loadGames();loadDailyPicks();setInterval(loadGames,60000);
 </script></body></html>
