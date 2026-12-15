@@ -1,9 +1,15 @@
 const SPORT = "basketball_nba";
 const MARKETS = [
-  "player_points","player_rebounds","player_assists"
+  "player_points","player_rebounds","player_assists",
+  "player_points_assists","player_points_rebounds",
+  "player_points_rebounds_assists","player_rebounds_assists"
 ];
 const LABELS = {
   player_points:"Points", player_rebounds:"Rebounds", player_assists:"Assists",
+  player_points_assists:"Points + Assists (PA)",
+  player_points_rebounds:"Points + Rebounds (PR)",
+  player_points_rebounds_assists:"Points + Rebounds + Assists (PRA)",
+  player_rebounds_assists:"Rebounds + Assists (RA)",
   player_threes:"3-Pointers Made", player_points_rebounds_assists:"PRA",
   player_points_rebounds:"Points + Rebounds", player_points_assists:"Points + Assists",
   player_rebounds_assists:"Rebounds + Assists", player_blocks:"Blocks",
@@ -40,7 +46,7 @@ module.exports = async function handler(req, res) {
     const responses = [];
     for (const chunk of chunks) {
       const batch = await Promise.all(chunk.map(async event => {
-        const url = base+"/events/"+encodeURIComponent(event.id)+"/odds?apiKey="+encodeURIComponent(key)+"&regions=us&markets="+encodeURIComponent(MARKETS.join(","))+"&oddsFormat=american&dateFormat=iso";
+        const url = base+"/events/"+encodeURIComponent(event.id)+"/odds?apiKey="+encodeURIComponent(key)+"&regions=eu&markets="+encodeURIComponent(MARKETS.join(","))+"&oddsFormat=american&dateFormat=iso";
         const r = await fetch(url);
         const text = await r.text();
         if (!r.ok) return { event, error:{status:r.status, detail:text.slice(0,450)} };
@@ -54,7 +60,7 @@ module.exports = async function handler(req, res) {
     for (const item of responses) {
       if (!item.data) continue;
       const event = item.data;
-      for (const book of (event.bookmakers||[])) {
+      for (const book of (event.bookmakers||[]).filter(b => /1xbet/i.test((b.key||"")+" "+(b.title||"")))) {
         for (const market of (book.markets||[])) {
           const outcomes = market.outcomes||[];
           const byPlayerLine = new Map();
@@ -98,8 +104,8 @@ module.exports = async function handler(req, res) {
     const shortlist = positive.length?positive:picks.slice(0,5);
     return res.status(200).json({
       status:shortlist.length?"ok":"no_props",
-      message:shortlist.length?"Live player props returned. Rankings compare best available price with multi-book no-vig market consensus. Only the next 2 games and points, rebounds and assists are queried to conserve free-plan credits.":"No matching player prop markets were returned. Check plan access, bookmakers and game timing.",
-      generatedAt:new Date().toISOString(),eventsChecked:upcoming.length,marketsRequested:MARKETS,cacheHours:6,
+      message:shortlist.length?"1XBET-only player prop lines returned for Points, Rebounds, Assists, PA, PR, PRA and RA where available. These are verified line candidates, not final statistical recommendations: player-form, lineup, injury, pace, spread and defense-vs-position analysis is not yet connected.":"No matching 1XBET player prop markets were returned for the requested games. No other bookmaker will be substituted.",
+      generatedAt:new Date().toISOString(),eventsChecked:upcoming.length,marketsRequested:MARKETS,cacheHours:6,bookmakerFilter:"1XBET only",
       gamesWithProps:responses.filter(x=>x.data && (x.data.bookmakers||[]).length).length,
       requestsRemaining:creditsRemaining,creditsUsed,
       providerErrors:errors.slice(0,3),markets:MARKETS,picks:shortlist
