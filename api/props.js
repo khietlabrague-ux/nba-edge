@@ -115,6 +115,11 @@ module.exports = async function handler(req, res) {
       if (!supported.length) continue;
       // Most widely supported line is the market's reference line.
       supported.sort((a,b)=>b.uniqueBooks-a.uniqueBooks);
+      if (supported.length>1 && supported[0].uniqueBooks===supported[1].uniqueBooks &&
+          Math.abs(supported[0].g.line-supported[1].g.line)>0.5) {
+        rejectedTrapLines += supported.length;
+        continue; // conflicting equally-supported lines: reject rather than guess
+      }
       const consensusLine=supported[0].g.line;
       for (const item of supported) {
         const g=item.g;
