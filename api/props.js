@@ -120,11 +120,14 @@ module.exports = async function handler(req, res) {
     return res.status(200).json({
       status:shortlist.length?"ok":"no_props",
       message:shortlist.length
-        ?"PropLine returned verified NBA player-prop lines from its available bookmakers for PTS, REB, AST, PA, PR, PRA and RA where offered. These are line-shopping candidates, not final statistical recommendations."
+        ?"PropLine returned real NBA player-prop lines. Candidates are ranked by market price edge only. No statistically validated recommendations are issued because player game logs, minutes, injuries, starters, pace, spread and opponent Defense-vs-Position feeds are not connected."
         :"PropLine returned NBA games but no supported two-sided player-prop lines across at least two bookmakers for the requested markets.",
       provider:"PropLine",generatedAt:new Date().toISOString(),
       eventsChecked:upcoming.length,marketsRequested:MARKETS,
       topPick:shortlist[0]||null,
+      rankingBasis:"market_price_edge",
+      statisticalRecommendationReady:false,
+      statisticalRecommendationMessage:"Not enough verified player-performance and matchup data to estimate hit probability. Do not treat marketFairPct as a hit probability.",
       oneXBetBookCount,oneXBetPlayerPropCount,
       oneXBetStatus:oneXBetPlayerPropCount>0?"1XBET player-prop markets returned by PropLine.":"PropLine did not return 1XBET NBA player-prop markets; its published coverage currently lists 1XBet NBA game lines only.",
       cacheSeconds:300,bookmakerFilter:"All available PropLine bookmakers (PrizePicks synthetic prices excluded)",
