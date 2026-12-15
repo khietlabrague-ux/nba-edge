@@ -41,6 +41,8 @@ footer{margin-top:28px;border-top:1px solid var(--line);padding-top:15px;color:v
 <section class="panel" id="daily">
 <div class="section"><div><h2>SHURZY Multi-Book Prop Candidates</h2><p>Actual lines from available PropLine bookmakers · up to 5 candidates · fewer when fewer markets are available</p></div><button class="primary" id="refreshPicks">↻ Refresh props</button></div>
 <div class="notice" id="picksStatus">Connecting securely to PropLine…</div>
+<div id="topPickCard"></div>
+<div class="notice">TRAP FILTER ACTIVE: lines must be supported by at least two distinct bookmakers and match the strongest cross-book line. Conflicting or outlier lines are rejected. These are test candidates only—not statistically validated betting recommendations.</div>
 <div class="picksgrid" id="dailyPicks"><div class="empty">Loading available player props…</div></div>
 <p class="hint" id="picksUpdated"></p>
 </section>
@@ -126,11 +128,13 @@ async function loadDailyPicks(){
       box.innerHTML='<div class="empty">'+(data.status==='no_games'?'No upcoming NBA games returned.':'No supported player props returned yet. This can happen when books have not posted lines or your Odds API plan does not include NBA player props.')+'</div>';updated.textContent='';return;
     }
     status.textContent=data.message+' Games checked: '+data.eventsChecked+'.';
-    const card=(p,rank)=>'<article class="pickcard"><div class="picktop"><span class="tag">#'+rank+' · '+escapeHtml(p.side)+' · '+escapeHtml(p.marketLabel)+'</span><span class="hint">'+escapeHtml(p.bestBook)+'</span></div><div class="pickname">'+escapeHtml(p.player)+'</div><div class="pickmeta">'+p.line+' · '+escapeHtml(p.matchup)+'</div><div class="pickstats"><div><b>'+escapeHtml(p.bestOdds)+'</b><span>Best odds</span></div><div><b>'+p.breakEvenPct+'%</b><span>Break-even</span></div><div><b>'+p.marketFairPct+'%</b><span>Market consensus*</span></div></div><p class="picknote">'+escapeHtml(p.note)+'</p></article>';
-    const top=data.topPick||data.picks[0];
-    if(topBox)topBox.innerHTML=top?'<div class="section"><div><h2>TOP 1 · Highest-ranked candidate</h2><p>Ranked by price edge only, not estimated hit probability.</p></div></div>'+card(top,1)+'<p class="hint">*Market consensus comes from bookmaker odds; it is not a player hit probability. No statistically validated picks are issued until verified player logs, minutes, injuries, starters, pace, spread and opponent matchup data are connected.</p>':'';
-    box.innerHTML=data.picks.filter(p=>p!==top).map((p,i)=>card(p,i+2)).join('')||'<div class="empty">No additional candidates returned.</div>';
-    window.currentDailyPicks=data.picks;updated.textContent='Updated '+new Date(data.generatedAt).toLocaleString()+' · Markets: PTS, REB, AST, PA, PR, PRA, RA · 1XBET player-prop markets: '+(data.oneXBetPlayerPropCount||0)+'.';
+    const card=(p,rank,index)=>'<article class="pickcard"><div class="picktop"><span class="tag">CANDIDATE #'+rank+' · '+escapeHtml(p.side)+' · '+escapeHtml(p.marketLabel)+'</span><span class="hint">'+escapeHtml(p.bestBook)+'</span></div><div class="pickname">'+escapeHtml(p.player)+'</div><div class="pickmeta">'+p.line+' · '+escapeHtml(p.matchup)+'</div><div class="pickstats"><div><b>'+escapeHtml(p.bestOdds)+'</b><span>Best odds</span></div><div><b>'+p.breakEvenPct+'%</b><span>Break-even</span></div><div><b>'+p.marketFairPct+'%</b><span>Market consensus*</span></div></div><p class="picknote">'+escapeHtml(p.note)+'</p><p class="picknote"><b>Not a confirmed pick:</b> no player hit-probability model is connected yet.</p><div class="pickactions"><button data-track-pick="'+index+'">Track candidate</button></div></article>';
+
+    if(topBox)topBox.innerHTML='';
+    window.currentDailyPicks=data.picks;
+    box.innerHTML=data.picks.map((p,i)=>card(p,i+1,i)).join('')||'<div class="empty">No cross-book validated candidates.</div>';
+    const tf=data.trapFilter||{};
+    updated.textContent='Updated '+new Date(data.generatedAt).toLocaleString()+' · Trap filter rejected '+(tf.rejectedOutlierLines||0)+' outlier/conflicting lines and '+(tf.rejectedLinesWithFewerThanTwoBooks||0)+' lines with fewer than 2 books · 1XBET player-prop markets: '+(data.oneXBetPlayerPropCount||0)+'.';
   }catch(e){status.textContent='Could not load live props: '+e.message;box.innerHTML='<div class="empty">The live prop feed is unavailable. Check that PROPLINE_API_KEY is saved in Vercel and redeploy after changing it. After changing environment variables, redeploy the project.</div>';updated.textContent='';}
 }
 function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
