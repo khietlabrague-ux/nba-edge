@@ -99,7 +99,7 @@ module.exports = async function handler(req, res) {
     // A lone outlier (e.g. 0.5 AST while other books show 2.5 AST) is rejected.
     const byPlayerMarket = new Map();
     for (const g of groups.values()) {
-      const key=[g.eventId,g.player.toLowerCase().replace(/\\s+/g," ").trim(),g.market].join("|");
+      const key=[g.eventId,g.player.toLowerCase().replace(/\s+/g," ").trim(),g.market].join("|");
       if (!byPlayerMarket.has(key)) byPlayerMarket.set(key,[]);
       byPlayerMarket.get(key).push(g);
     }
@@ -156,11 +156,12 @@ module.exports = async function handler(req, res) {
     return res.status(200).json({
       status:shortlist.length?"ok":"no_props",
       message:shortlist.length
-        ?"PropLine returned real NBA player-prop lines. Candidates are ranked by market price edge only. No statistically validated recommendations are issued because player game logs, minutes, injuries, starters, pace, spread and opponent Defense-vs-Position feeds are not connected."
+        ?"PropLine returned cross-book-validated line candidates only. Trap filter rejected unsupported/outlier lines. No statistically validated recommendations are issued because player game logs, minutes, injuries, starters, pace, spread and opponent Defense-vs-Position feeds are not connected."
         :"PropLine returned NBA games but no supported two-sided player-prop lines across at least two bookmakers for the requested markets.",
       provider:"PropLine",generatedAt:new Date().toISOString(),
       eventsChecked:upcoming.length,marketsRequested:MARKETS,
-      topPick:null,\n      trapFilter:{enabled:true,rejectedOutlierLines:rejectedTrapLines,rejectedLinesWithFewerThanTwoBooks:rejectedLowBookLines},
+      topPick:null,
+      trapFilter:{enabled:true,rejectedOutlierLines:rejectedTrapLines,rejectedLinesWithFewerThanTwoBooks:rejectedLowBookLines},
       rankingBasis:"market_price_edge",
       statisticalRecommendationReady:false,
       statisticalRecommendationMessage:"Not enough verified player-performance and matchup data to estimate hit probability. Do not treat marketFairPct as a hit probability.",
