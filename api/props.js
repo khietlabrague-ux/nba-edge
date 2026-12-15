@@ -5,112 +5,130 @@ const MARKETS = [
   "player_points_rebounds_assists","player_rebounds_assists"
 ];
 const LABELS = {
-  player_points:"Points", player_rebounds:"Rebounds", player_assists:"Assists",
+  player_points:"Points (PTS)", player_rebounds:"Rebounds (REB)", player_assists:"Assists (AST)",
   player_points_assists:"Points + Assists (PA)",
   player_points_rebounds:"Points + Rebounds (PR)",
   player_points_rebounds_assists:"Points + Rebounds + Assists (PRA)",
-  player_rebounds_assists:"Rebounds + Assists (RA)",
-  player_threes:"3-Pointers Made", player_points_rebounds_assists:"PRA",
-  player_points_rebounds:"Points + Rebounds", player_points_assists:"Points + Assists",
-  player_rebounds_assists:"Rebounds + Assists", player_blocks:"Blocks",
-  player_steals:"Steals", player_turnovers:"Turnovers"
+  player_rebounds_assists:"Rebounds + Assists (RA)"
 };
 const implied = (price) => price < 0 ? (-price)/((-price)+100) : 100/(price+100);
 const decimal = (price) => price > 0 ? 1 + price/100 : 1 + 100/(-price);
 const american = (price) => price > 0 ? "+"+price : String(price);
 
 module.exports = async function handler(req, res) {
-  res.setHeader("Cache-Control", "s-maxage=21600, stale-while-revalidate=21600");
+  res.setHeader("Cache-Control", "s-maxage=300, stale-while-revalidate=300");
   res.setHeader("Access-Control-Allow-Origin", "*");
   if (req.method !== "GET") return res.status(405).json({ error:"Method not allowed" });
-  const key = process.env.ODDS_API_KEY;
-  if (!key) return res.status(503).json({ error:"Missing ODDS_API_KEY environment variable. Add it in Vercel and redeploy." });
+
+  // Accept the new variable names and the old name so the key can be moved
+  // in Vercel without breaking deployments during the transition.
+  const key = process.env.PROPLINE_API_KEY || process.env.PROP_LINE_API_KEY || process.env.ODDS_API_KEY;
+  if (!key) return res.status(503).json({ error:"Missing PropLine API key. Add PROPLINE_API_KEY in Vercel and redeploy." });
+
   try {
-    const base = "https://api.the-odds-api.com/v4/sports/"+SPORT;
-    const eventsUrl = base+"/events?apiKey="+encodeURIComponent(key)+"&dateFormat=iso";
-    const eventsRes = await fetch(eventsUrl);
-    const remaining = eventsRes.headers.get("x-requests-remaining");
-    if (!eventsRes.ok) {
-      const detail = await eventsRes.text();
-      return res.status(eventsRes.status).json({ error:"The Odds API events request failed", providerStatus:eventsRes.status, detail:detail.slice(0,500), requestsRemaining:remaining });
+    // PropLine bulk odds returns the full NBA slate and requested player props
+    // in one request, which conserves the Free plan's daily request allowance.
+    const url = "https://api.prop-line.com/v1/sports/"+SPORT+"/odds?markets="+encodeURIComponent(MARKETS.join(","));
+    const oddsRes = await fetch(url, { headers:{ "X-API-Key":key, "Accept":"application/json" } });
+    const remaining = oddsRes.headers.get("x-daily-remaining") || oddsRes.headers.get("ratelimit-remaining") || oddsRes.headers.get("x-ratelimit-remaining");
+    const used = oddsRes.headers.get("x-daily-used") || null;
+    if (!oddsRes.ok) {
+      const detail = await oddsRes.text();
+      let parsed; try { parsed=JSON.parse(detail); } catch {}
+      return res.status(oddsRes.status).json({
+        error:"PropLine NBA odds request failed",
+        provider:"PropLine",
+        providerStatus:oddsRes.status,
+        detail:parsed || detail.slice(0,700),
+        requestsRemaining:remaining,
+        requestsUsed:used
+      });
     }
-    const events = await eventsRes.json();
+
+    const payload = await oddsRes.json();
+    const events = Array.isArray(payload) ? payload : (Array.isArray(payload.events) ? payload.events : []);
     const now = Date.now();
-    const upcoming = (Array.isArray(events)?events:[])
-      .filter(e => e.commence_time && new Date(e.commence_time).getTime() > now - 4*60*60*1000)
-      .sort((a,b)=>new Date(a.commence_time)-new Date(b.commence_time))
-      .slice(0,2);
-    if (!upcoming.length) return res.status(200).json({ status:"no_games", message:"No upcoming or recently started NBA games were returned by the provider.", picks:[], eventsChecked:0, requestsRemaining:remaining, markets:MARKETS });
-    const chunks = [];
-    for (let i=0;i<upcoming.length;i+=2) chunks.push(upcoming.slice(i,i+2));
-    const responses = [];
-    for (const chunk of chunks) {
-      const batch = await Promise.all(chunk.map(async event => {
-        const url = base+"/events/"+encodeURIComponent(event.id)+"/odds?apiKey="+encodeURIComponent(key)+"&regions=us&markets="+encodeURIComponent(MARKETS.join(","))+"&oddsFormat=american&dateFormat=iso";
-        const r = await fetch(url);
-        const text = await r.text();
-        if (!r.ok) return { event, error:{status:r.status, detail:text.slice(0,450)} };
-        let data; try { data=JSON.parse(text); } catch { return {event,error:{status:502,detail:"Provider returned invalid JSON"}}; }
-        return { event, data, creditsUsed:Number(r.headers.get("x-requests-used")||0), creditsRemaining:r.headers.get("x-requests-remaining") };
-      }));
-      responses.push(...batch);
-    }
-    const errors = responses.filter(x=>x.error);    const creditsUsed = responses.reduce((sum,x)=>sum+(x.creditsUsed||0),0);    const remainingValues = responses.map(x=>x.creditsRemaining).filter(x=>x!==null&&x!==undefined).map(Number);    const creditsRemaining = remainingValues.length ? Math.min(...remainingValues) : null;
+    const upcoming = events
+      .filter(e => e && e.commence_time && new Date(e.commence_time).getTime() > now - 4*60*60*1000)
+      .sort((a,b)=>new Date(a.commence_time)-new Date(b.commence_time));
+
+    if (!upcoming.length) return res.status(200).json({
+      status:"no_games",
+      message:"PropLine returned no upcoming or recently started NBA games.",
+      provider:"PropLine", picks:[], eventsChecked:0,
+      requestsRemaining:remaining, requestsUsed:used, markets:MARKETS
+    });
+
     const groups = new Map();
-    for (const item of responses) {
-      if (!item.data) continue;
-      const event = item.data;
+    for (const event of upcoming) {
       for (const book of (event.bookmakers||[])) {
+        // PrizePicks publishes synthetic +100/+100 prices; do not treat these
+        // as sportsbook odds or use them in break-even / price comparisons.
+        if (book.key === "prizepicks") continue;
         for (const market of (book.markets||[])) {
-          const outcomes = market.outcomes||[];
+          if (!MARKETS.includes(market.key)) continue;
           const byPlayerLine = new Map();
-          for (const o of outcomes) {
-            if (!o.description || !Number.isFinite(Number(o.point)) || !["Over","Under"].includes(o.name)) continue;
-            const k = [o.description,market.key,o.point].join("|");
+          for (const o of (market.outcomes||[])) {
+            if (!o.description || !Number.isFinite(Number(o.point)) || !["Over","Under"].includes(o.name) || !Number.isFinite(Number(o.price))) continue;
+            const k=[o.description,market.key,o.point].join("|");
             if (!byPlayerLine.has(k)) byPlayerLine.set(k,{player:o.description,market:market.key,line:Number(o.point),over:null,under:null});
-            byPlayerLine.get(k)[o.name.toLowerCase()] = Number(o.price);
+            byPlayerLine.get(k)[o.name.toLowerCase()]=Number(o.price);
           }
           for (const p of byPlayerLine.values()) {
             if (!Number.isFinite(p.over)||!Number.isFinite(p.under)) continue;
-            const k = [item.event.id,p.player,p.market,p.line].join("|");
-            if (!groups.has(k)) groups.set(k,{eventId:item.event.id,matchup:item.event.away_team+" @ "+item.event.home_team,commenceTime:item.event.commence_time,player:p.player,market:p.market,marketLabel:LABELS[p.market]||p.market,line:p.line,books:[]});
-            groups.get(k).books.push({book:book.title||book.key,over:p.over,under:p.under,overProb:implied(p.over),underProb:implied(p.under),updated:market.last_update||book.last_update||null});
+            const k=[event.id,p.player,p.market,p.line].join("|");
+            if (!groups.has(k)) groups.set(k,{
+              eventId:event.id,matchup:event.away_team+" @ "+event.home_team,
+              commenceTime:event.commence_time,player:p.player,market:p.market,
+              marketLabel:LABELS[p.market]||p.market,line:p.line,books:[]
+            });
+            groups.get(k).books.push({
+              book:book.title||book.key,over:p.over,under:p.under,
+              overProb:implied(p.over),underProb:implied(p.under),
+              updated:market.last_update||book.last_update||null
+            });
           }
         }
       }
     }
+
     const picks=[];
     for (const g of groups.values()) {
       if (g.books.length<2) continue;
-      const fairOver = g.books.reduce((s,b)=>s+b.overProb/(b.overProb+b.underProb),0)/g.books.length;
-      const fairUnder = 1-fairOver;
+      const fairOver=g.books.reduce((s,b)=>s+b.overProb/(b.overProb+b.underProb),0)/g.books.length;
+      const fairUnder=1-fairOver;
       for (const side of ["over","under"]) {
-        const best = g.books.reduce((a,b)=>decimal(b[side])>decimal(a[side])?b:a);
-        const fair = side==="over"?fairOver:fairUnder;
-        const breakEven = implied(best[side]);
-        const edge = (fair-breakEven)*100;
+        const best=g.books.reduce((a,b)=>decimal(b[side])>decimal(a[side])?b:a);
+        const fair=side==="over"?fairOver:fairUnder;
+        const breakEven=implied(best[side]);
+        const edge=(fair-breakEven)*100;
         picks.push({
           eventId:g.eventId,matchup:g.matchup,commenceTime:g.commenceTime,
           player:g.player,market:g.market,marketLabel:g.marketLabel,line:g.line,
           side:side.toUpperCase(),bestOdds:american(best[side]),bestBook:best.book,
           breakEvenPct:+(breakEven*100).toFixed(2),marketFairPct:+(fair*100).toFixed(2),
           marketPriceEdge:+edge.toFixed(2),books:g.books.length,
-          note:side.toUpperCase()+" was ranked because the best available "+side.toUpperCase()+" price has a lower break-even probability than the average no-vig market consensus by "+edge.toFixed(2)+" percentage points. This is price-shopping value only; no player-stat projection, recent-form trend, injury adjustment or matchup analysis is included."
+          note:side.toUpperCase()+" is ranked using the best available price versus the average no-vig market consensus across "+g.books.length+" books. This is price-shopping information only; it is not a player-stat projection or a guaranteed edge. Recent form, lineup, injury, pace, spread and defense-vs-position analysis are not yet connected."
         });
       }
     }
     picks.sort((a,b)=>b.marketPriceEdge-a.marketPriceEdge);
-    const positive = picks.filter(p=>p.marketPriceEdge>0).slice(0,5);
-    const shortlist = positive.length?positive:picks.slice(0,5);
+    const positive=picks.filter(p=>p.marketPriceEdge>0).slice(0,5);
+    const shortlist=positive.length?positive:picks.slice(0,5);
     return res.status(200).json({
       status:shortlist.length?"ok":"no_props",
-      message:shortlist.length?"Player prop lines from available US-region bookmakers returned for Points, Rebounds, Assists, PA, PR, PRA and RA where supported. These are verified line candidates, not final statistical recommendations: player-form, lineup, injury, pace, spread and defense-vs-position analysis is not yet connected.":"No supported player prop markets were returned by the available US-region bookmakers for the requested games. No odds have been invented.",
-      generatedAt:new Date().toISOString(),eventsChecked:upcoming.length,marketsRequested:MARKETS,cacheHours:6,bookmakerRegion:"US",bookmakerFilter:"All available bookmakers in the US region",
-      gamesWithProps:responses.filter(x=>x.data && (x.data.bookmakers||[]).length).length,
-      requestsRemaining:creditsRemaining,creditsUsed,
-      providerErrors:errors.slice(0,3),markets:MARKETS,picks:shortlist
+      message:shortlist.length
+        ?"PropLine returned verified NBA player-prop lines from its available bookmakers for PTS, REB, AST, PA, PR, PRA and RA where offered. These are line-shopping candidates, not final statistical recommendations."
+        :"PropLine returned NBA games but no supported two-sided player-prop lines across at least two bookmakers for the requested markets.",
+      provider:"PropLine",generatedAt:new Date().toISOString(),
+      eventsChecked:upcoming.length,marketsRequested:MARKETS,
+      cacheSeconds:300,bookmakerFilter:"All available PropLine bookmakers (PrizePicks synthetic prices excluded)",
+      gamesWithProps:upcoming.filter(e=>(e.bookmakers||[]).some(b=>(b.markets||[]).length)).length,
+      requestsRemaining:remaining,requestsUsed:used,
+      missingMarkets:oddsRes.headers.get("x-propline-missing-markets"),
+      picks:shortlist
     });
-  } catch (e) {
-    return res.status(500).json({error:"Unexpected server error while loading NBA props",detail:String(e.message||e)});
+  } catch(e) {
+    return res.status(500).json({error:"Unexpected server error while loading PropLine NBA props",detail:String(e.message||e)});
   }
 };
