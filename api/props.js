@@ -92,6 +92,8 @@ module.exports = async function handler(req, res) {
       }
     }
 
+    const oneXBetBookCount=upcoming.reduce((n,e)=>n+(e.bookmakers||[]).filter(b=>/^(onexbet|1xbet)$/i.test(String(b.key||""))).length,0);
+    const oneXBetPlayerPropCount=upcoming.reduce((n,e)=>n+(e.bookmakers||[]).filter(b=>/^(onexbet|1xbet)$/i.test(String(b.key||""))).reduce((m,b)=>m+(b.markets||[]).filter(x=>MARKETS.includes(x.key)).length,0),0);
     const picks=[];
     for (const g of groups.values()) {
       if (g.books.length<2) continue;
@@ -122,6 +124,9 @@ module.exports = async function handler(req, res) {
         :"PropLine returned NBA games but no supported two-sided player-prop lines across at least two bookmakers for the requested markets.",
       provider:"PropLine",generatedAt:new Date().toISOString(),
       eventsChecked:upcoming.length,marketsRequested:MARKETS,
+      topPick:shortlist[0]||null,
+      oneXBetBookCount,oneXBetPlayerPropCount,
+      oneXBetStatus:oneXBetPlayerPropCount>0?"1XBET player-prop markets returned by PropLine.":"PropLine did not return 1XBET NBA player-prop markets; its published coverage currently lists 1XBet NBA game lines only.",
       cacheSeconds:300,bookmakerFilter:"All available PropLine bookmakers (PrizePicks synthetic prices excluded)",
       gamesWithProps:upcoming.filter(e=>(e.bookmakers||[]).some(b=>(b.markets||[]).length)).length,
       requestsRemaining:remaining,requestsUsed:used,
