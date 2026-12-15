@@ -46,7 +46,7 @@ module.exports = async function handler(req, res) {
     const responses = [];
     for (const chunk of chunks) {
       const batch = await Promise.all(chunk.map(async event => {
-        const url = base+"/events/"+encodeURIComponent(event.id)+"/odds?apiKey="+encodeURIComponent(key)+"&regions=eu&markets="+encodeURIComponent(MARKETS.join(","))+"&oddsFormat=american&dateFormat=iso";
+        const url = base+"/events/"+encodeURIComponent(event.id)+"/odds?apiKey="+encodeURIComponent(key)+"&regions=us&markets="+encodeURIComponent(MARKETS.join(","))+"&oddsFormat=american&dateFormat=iso";
         const r = await fetch(url);
         const text = await r.text();
         if (!r.ok) return { event, error:{status:r.status, detail:text.slice(0,450)} };
@@ -60,7 +60,7 @@ module.exports = async function handler(req, res) {
     for (const item of responses) {
       if (!item.data) continue;
       const event = item.data;
-      for (const book of (event.bookmakers||[]).filter(b => /1xbet/i.test((b.key||"")+" "+(b.title||"")))) {
+      for (const book of (event.bookmakers||[])) {
         for (const market of (book.markets||[])) {
           const outcomes = market.outcomes||[];
           const byPlayerLine = new Map();
@@ -104,8 +104,8 @@ module.exports = async function handler(req, res) {
     const shortlist = positive.length?positive:picks.slice(0,5);
     return res.status(200).json({
       status:shortlist.length?"ok":"no_props",
-      message:shortlist.length?"1XBET-only player prop lines returned for Points, Rebounds, Assists, PA, PR, PRA and RA where available. These are verified line candidates, not final statistical recommendations: player-form, lineup, injury, pace, spread and defense-vs-position analysis is not yet connected.":"No matching 1XBET player prop markets were returned for the requested games. No other bookmaker will be substituted.",
-      generatedAt:new Date().toISOString(),eventsChecked:upcoming.length,marketsRequested:MARKETS,cacheHours:6,bookmakerFilter:"1XBET only",
+      message:shortlist.length?"Player prop lines from available US-region bookmakers returned for Points, Rebounds, Assists, PA, PR, PRA and RA where supported. These are verified line candidates, not final statistical recommendations: player-form, lineup, injury, pace, spread and defense-vs-position analysis is not yet connected.":"No supported player prop markets were returned by the available US-region bookmakers for the requested games. No odds have been invented.",
+      generatedAt:new Date().toISOString(),eventsChecked:upcoming.length,marketsRequested:MARKETS,cacheHours:6,bookmakerRegion:"US",bookmakerFilter:"All available bookmakers in the US region",
       gamesWithProps:responses.filter(x=>x.data && (x.data.bookmakers||[]).length).length,
       requestsRemaining:creditsRemaining,creditsUsed,
       providerErrors:errors.slice(0,3),markets:MARKETS,picks:shortlist
