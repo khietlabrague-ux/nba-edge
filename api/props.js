@@ -151,8 +151,23 @@ module.exports = async function handler(req, res) {
       }
     }
     picks.sort((a,b)=>b.marketPriceEdge-a.marketPriceEdge);
-    const positive=picks.filter(p=>p.marketPriceEdge>0).slice(0,5);
-    const shortlist=positive.length?positive:picks.slice(0,5);
+    // Balanced shortlist: cap either side at 3 of 5 when enough
+    // positive-edge candidates exist on both sides. Never invent a pick:
+    // if one side has no positive edge, return fewer candidates instead.
+    const positive=picks.filter(p=>p.marketPriceEdge>0);
+    const over=positive.filter(p=>p.side==="OVER");
+    const under=positive.filter(p=>p.side==="UNDER");
+    const shortlist=[];
+    const addSide=(arr,limit)=>{ for (const p of arr) { if (shortlist.length>=5 || shortlist.filter(x=>x.side===p.side).length>=limit) continue; if (!shortlist.some(x=>x.eventId===p.eventId&&x.player===p.player&&x.market===p.market&&x.line===p.line&&x.side===p.side)) shortlist.push(p); } };
+    // Take the strongest from each side first, then fill remaining slots
+    // from the global ranking while retaining the 3-per-side ceiling.
+    addSide(over,3);
+    addSide(under,3);
+    for (const p of positive) {
+      if (shortlist.length>=5) break;
+      if (shortlist.filter(x=>x.side===p.side).length<3 &&
+          !shortlist.some(x=>x.eventId===p.eventId&&x.player===p.player&&x.market===p.market&&x.line===p.line&&x.side===p.side)) shortlist.push(p);
+    }
     return res.status(200).json({
       status:shortlist.length?"ok":"no_props",
       message:shortlist.length
