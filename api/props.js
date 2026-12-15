@@ -94,24 +94,55 @@ module.exports = async function handler(req, res) {
 
     const oneXBetBookCount=upcoming.reduce((n,e)=>n+(e.bookmakers||[]).filter(b=>/^(onexbet|1xbet)$/i.test(String(b.key||""))).length,0);
     const oneXBetPlayerPropCount=upcoming.reduce((n,e)=>n+(e.bookmakers||[]).filter(b=>/^(onexbet|1xbet)$/i.test(String(b.key||""))).reduce((m,b)=>m+(b.markets||[]).filter(x=>MARKETS.includes(x.key)).length,0),0);
-    const picks=[];
+    // Trap filter: require two DISTINCT books on the same exact line, then
+    // compare that line with the most-supported line for this player/market/game.
+    // A lone outlier (e.g. 0.5 AST while other books show 2.5 AST) is rejected.
+    const byPlayerMarket = new Map();
     for (const g of groups.values()) {
-      if (g.books.length<2) continue;
-      const fairOver=g.books.reduce((s,b)=>s+b.overProb/(b.overProb+b.underProb),0)/g.books.length;
-      const fairUnder=1-fairOver;
-      for (const side of ["over","under"]) {
-        const best=g.books.reduce((a,b)=>decimal(b[side])>decimal(a[side])?b:a);
-        const fair=side==="over"?fairOver:fairUnder;
-        const breakEven=implied(best[side]);
-        const edge=(fair-breakEven)*100;
-        picks.push({
-          eventId:g.eventId,matchup:g.matchup,commenceTime:g.commenceTime,
-          player:g.player,market:g.market,marketLabel:g.marketLabel,line:g.line,
-          side:side.toUpperCase(),bestOdds:american(best[side]),bestBook:best.book,
-          breakEvenPct:+(breakEven*100).toFixed(2),marketFairPct:+(fair*100).toFixed(2),
-          marketPriceEdge:+edge.toFixed(2),books:g.books.length,
-          note:side.toUpperCase()+" is ranked using the best available price versus the average no-vig market consensus across "+g.books.length+" books. This is price-shopping information only; it is not a player-stat projection or a guaranteed edge. Recent form, lineup, injury, pace, spread and defense-vs-position analysis are not yet connected."
-        });
+      const key=[g.eventId,g.player.toLowerCase().replace(/\\s+/g," ").trim(),g.market].join("|");
+      if (!byPlayerMarket.has(key)) byPlayerMarket.set(key,[]);
+      byPlayerMarket.get(key).push(g);
+    }
+    const picks=[];
+    let rejectedTrapLines=0, rejectedLowBookLines=0;
+    for (const alternatives of byPlayerMarket.values()) {
+      const lineBookCounts=alternatives.map(g=>({
+        g,
+        uniqueBooks:new Set(g.books.map(b=>String(b.book||"").toLowerCase())).size
+      }));
+      const supported=lineBookCounts.filter(x=>x.uniqueBooks>=2);
+      rejectedLowBookLines += lineBookCounts.filter(x=>x.uniqueBooks<2).length;
+      if (!supported.length) continue;
+      // Most widely supported line is the market's reference line.
+      supported.sort((a,b)=>b.uniqueBooks-a.uniqueBooks);
+      const consensusLine=supported[0].g.line;
+      for (const item of supported) {
+        const g=item.g;
+        if (Math.abs(g.line-consensusLine)>0.5) { rejectedTrapLines++; continue; }
+        // Keep only the consensus line; don't allow a minority alternate line
+        // to sneak through when the main line is clearly established.
+        if (g.line!==consensusLine) { rejectedTrapLines++; continue; }
+        const booksByName=new Map();
+        for (const b of g.books) booksByName.set(String(b.book||"").toLowerCase(),b);
+        const books=[...booksByName.values()];
+        if (books.length<2) continue;
+        const fairOver=books.reduce((sum,b)=>sum+b.overProb/(b.overProb+b.underProb),0)/books.length;
+        const fairUnder=1-fairOver;
+        for (const side of ["over","under"]) {
+          const best=books.reduce((a,b)=>decimal(b[side])>decimal(a[side])?b:a);
+          const fair=side==="over"?fairOver:fairUnder;
+          const breakEven=implied(best[side]);
+          const edge=(fair-breakEven)*100;
+          picks.push({
+            eventId:g.eventId,matchup:g.matchup,commenceTime:g.commenceTime,
+            player:g.player,market:g.market,marketLabel:g.marketLabel,line:g.line,
+            side:side.toUpperCase(),bestOdds:american(best[side]),bestBook:best.book,
+            breakEvenPct:+(breakEven*100).toFixed(2),marketFairPct:+(fair*100).toFixed(2),
+            marketPriceEdge:+edge.toFixed(2),books:books.length,
+            lineValidation:"CONSENSUS_LINE",
+            note:"Line passed cross-book validation: "+books.length+" distinct books agree on "+g.line+". This is still only odds/line validation, NOT a player hit probability. Player logs, minutes, injuries, starters, pace, spread and Defense-vs-Position are not connected."
+          });
+        }
       }
     }
     picks.sort((a,b)=>b.marketPriceEdge-a.marketPriceEdge);
@@ -124,7 +155,7 @@ module.exports = async function handler(req, res) {
         :"PropLine returned NBA games but no supported two-sided player-prop lines across at least two bookmakers for the requested markets.",
       provider:"PropLine",generatedAt:new Date().toISOString(),
       eventsChecked:upcoming.length,marketsRequested:MARKETS,
-      topPick:shortlist[0]||null,
+      topPick:null,\n      trapFilter:{enabled:true,rejectedOutlierLines:rejectedTrapLines,rejectedLinesWithFewerThanTwoBooks:rejectedLowBookLines},
       rankingBasis:"market_price_edge",
       statisticalRecommendationReady:false,
       statisticalRecommendationMessage:"Not enough verified player-performance and matchup data to estimate hit probability. Do not treat marketFairPct as a hit probability.",
