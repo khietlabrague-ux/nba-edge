@@ -62,8 +62,8 @@ module.exports = async function handler(req, res) {
     const groups = new Map();
     for (const event of upcoming) {
       for (const book of (event.bookmakers||[])) {
-        // PrizePicks publishes synthetic +100/+100 prices; do not treat these
-        // as sportsbook odds or use them in break-even / price comparisons.
+        // Prefer 1XBET when available, but allow other real bookmakers as fallback.
+        // PrizePicks synthetic prices are excluded from sportsbook comparisons.
         if (book.key === "prizepicks") continue;
         for (const market of (book.markets||[])) {
           if (!MARKETS.includes(market.key)) continue;
@@ -143,14 +143,17 @@ module.exports = async function handler(req, res) {
             player:g.player,market:g.market,marketLabel:g.marketLabel,line:g.line,
             side:side.toUpperCase(),bestOdds:american(best[side]),bestBook:best.book,
             breakEvenPct:+(breakEven*100).toFixed(2),marketFairPct:+(fair*100).toFixed(2),
-            marketPriceEdge:+edge.toFixed(2),books:books.length,
+            marketPriceEdge:+edge.toFixed(2),books:books.length,booksList:books.map(b=>({book:b.book})),
             lineValidation:"CONSENSUS_LINE",
             note:"Line passed cross-book validation: "+books.length+" distinct books agree on "+g.line+". This is still only odds/line validation, NOT a player hit probability. Player logs, minutes, injuries, starters, pace, spread and Defense-vs-Position are not connected."
           });
         }
       }
     }
-    picks.sort((a,b)=>b.marketPriceEdge-a.marketPriceEdge);
+    // Rank 1XBET-backed picks first; other bookmakers remain eligible as fallback.
+    // A 1XBET-backed line is one actually returned by the provider, not inferred availability.
+    const has1XBet = (pick) => (pick.booksList||[]).some(b => /1xbet|onexbet/i.test(String(b.book||"")));
+    picks.sort((a,b)=>(Number(has1XBet(b))-Number(has1XBet(a))) || (b.marketPriceEdge-a.marketPriceEdge));
     // Balanced shortlist: cap either side at 3 of 5 when enough
     // positive-edge candidates exist on both sides. Never invent a pick:
     // if one side has no positive edge, return fewer candidates instead.
@@ -182,7 +185,7 @@ module.exports = async function handler(req, res) {
       statisticalRecommendationMessage:"Not enough verified player-performance and matchup data to estimate hit probability. Do not treat marketFairPct as a hit probability.",
       oneXBetBookCount,oneXBetPlayerPropCount,
       oneXBetStatus:oneXBetPlayerPropCount>0?"1XBET player-prop markets returned by PropLine.":"PropLine did not return 1XBET NBA player-prop markets; its published coverage currently lists 1XBet NBA game lines only.",
-      cacheSeconds:300,bookmakerFilter:"All available PropLine bookmakers (PrizePicks synthetic prices excluded)",
+      cacheSeconds:300,bookmakerFilter:"All available bookmakers; 1XBET prioritized when returned",
       gamesWithProps:upcoming.filter(e=>(e.bookmakers||[]).some(b=>(b.markets||[]).length)).length,
       requestsRemaining:remaining,requestsUsed:used,
       missingMarkets:oddsRes.headers.get("x-propline-missing-markets"),
