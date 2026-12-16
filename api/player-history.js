@@ -59,9 +59,17 @@ function marketValue(s,market){
   if(k.includes("point")||k==="pts")return pts;
   return null;
 }
+function indexEvents(node,out={}) {
+  if(!node||typeof node!=="object")return out;
+  if(Array.isArray(node)){for(const item of node)indexEvents(item,out);return out;}
+  const id=String(node.eventId||node.id||node.uid||"");
+  if(id)out[id]=node;
+  for(const value of Object.values(node))if(value&&typeof value==="object")indexEvents(value,out);
+  return out;
+}
 function parseGameRows(payload,market){
   const labels=payload.labels||payload.names||payload.statNames||[];
-  const eventMeta=payload.events&& !Array.isArray(payload.events)?payload.events:{};
+  const eventMeta=indexEvents(payload.events||{});
   const rows=[];
   for(const season of payload.seasonTypes||[]){
     const seasonName=String(season.displayName||season.name||"").toLowerCase();
@@ -74,11 +82,12 @@ function parseGameRows(payload,market){
         const value=marketValue(stats,market);
         const date=meta.gameDate||meta.date||row.gameDate||row.date||"";
         if(value===null||!Number.isFinite(value)||!date)continue;
-        const opponent=meta.opponent||row.opponent||{};
-        const opp=opponent.displayName||opponent.name||"";
+        const opponent=meta.opponent||row.opponent||meta.competitor||row.competitor||{};
+        const opponentTeam=opponent.team||opponent;
+        const opp=opponent.displayName||opponent.name||opponentTeam.displayName||opponentTeam.name||row.opponentDisplayName||meta.opponentDisplayName||"";
         const teamNames={"Atlanta Hawks":"ATL","Boston Celtics":"BOS","Brooklyn Nets":"BKN","Charlotte Hornets":"CHA","Chicago Bulls":"CHI","Cleveland Cavaliers":"CLE","Dallas Mavericks":"DAL","Denver Nuggets":"DEN","Detroit Pistons":"DET","Golden State Warriors":"GSW","Houston Rockets":"HOU","Indiana Pacers":"IND","LA Clippers":"LAC","Los Angeles Clippers":"LAC","Los Angeles Lakers":"LAL","Memphis Grizzlies":"MEM","Miami Heat":"MIA","Milwaukee Bucks":"MIL","Minnesota Timberwolves":"MIN","New Orleans Pelicans":"NOP","New York Knicks":"NYK","Oklahoma City Thunder":"OKC","Orlando Magic":"ORL","Philadelphia 76ers":"PHI","Phoenix Suns":"PHX","Portland Trail Blazers":"POR","Sacramento Kings":"SAC","San Antonio Spurs":"SAS","Toronto Raptors":"TOR","Utah Jazz":"UTA","Washington Wizards":"WAS"};
-        const opponentAbbreviation=String(opponent.abbreviation||teamNames[opp]||"").toUpperCase();
-        const atVs=String(meta.atVs||row.atVs||"").toLowerCase();
+        const opponentAbbreviation=String(opponent.abbreviation||opponentTeam.abbreviation||row.opponentAbbreviation||meta.opponentAbbreviation||teamNames[opp]||"").toUpperCase();
+        const atVs=String(meta.atVs||row.atVs||meta.homeAway||row.homeAway||"").toLowerCase();
         const homeAway=atVs.includes("@")?"away":atVs.includes("vs")?"home":(meta.homeAway||row.homeAway||"");
         rows.push({date,opponent:opp,opponentAbbreviation,homeAway,value,result:meta.gameResult||row.gameResult||"",gameId:id,stats});
       }
