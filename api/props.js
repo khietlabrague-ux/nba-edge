@@ -62,9 +62,9 @@ module.exports = async function handler(req, res) {
     const groups = new Map();
     for (const event of upcoming) {
       for (const book of (event.bookmakers||[])) {
-        // PrizePicks publishes synthetic +100/+100 prices; do not treat these
-        // as sportsbook odds or use them in break-even / price comparisons.
-        if (book.key === "prizepicks") continue;
+        // Strict bookmaker policy: only 1XBET markets may enter the shortlist.
+        // Never substitute another sportsbook when 1XBET has no player props.
+        if (!/^(onexbet|1xbet)$/i.test(String(book.key||""))) continue;
         for (const market of (book.markets||[])) {
           if (!MARKETS.includes(market.key)) continue;
           const byPlayerLine = new Map();
@@ -110,8 +110,8 @@ module.exports = async function handler(req, res) {
         g,
         uniqueBooks:new Set(g.books.map(b=>String(b.book||"").toLowerCase())).size
       }));
-      const supported=lineBookCounts.filter(x=>x.uniqueBooks>=2);
-      rejectedLowBookLines += lineBookCounts.filter(x=>x.uniqueBooks<2).length;
+      const supported=lineBookCounts.filter(x=>x.uniqueBooks>=1);
+      rejectedLowBookLines += lineBookCounts.filter(x=>x.uniqueBooks<1).length;
       if (!supported.length) continue;
       // Most widely supported line is the market's reference line.
       supported.sort((a,b)=>b.uniqueBooks-a.uniqueBooks);
@@ -130,7 +130,7 @@ module.exports = async function handler(req, res) {
         const booksByName=new Map();
         for (const b of g.books) booksByName.set(String(b.book||"").toLowerCase(),b);
         const books=[...booksByName.values()];
-        if (books.length<2) continue;
+        if (books.length<1) continue;
         const fairOver=books.reduce((sum,b)=>sum+b.overProb/(b.overProb+b.underProb),0)/books.length;
         const fairUnder=1-fairOver;
         for (const side of ["over","under"]) {
@@ -144,8 +144,8 @@ module.exports = async function handler(req, res) {
             side:side.toUpperCase(),bestOdds:american(best[side]),bestBook:best.book,
             breakEvenPct:+(breakEven*100).toFixed(2),marketFairPct:+(fair*100).toFixed(2),
             marketPriceEdge:+edge.toFixed(2),books:books.length,
-            lineValidation:"CONSENSUS_LINE",
-            note:"Line passed cross-book validation: "+books.length+" distinct books agree on "+g.line+". This is still only odds/line validation, NOT a player hit probability. Player logs, minutes, injuries, starters, pace, spread and Defense-vs-Position are not connected."
+            lineValidation:"1XBET_LINE",
+            note:"Verified 1XBET line: "+g.line+". This is still only odds/line validation, NOT a player hit probability. Player logs, minutes, injuries, starters, pace, spread and Defense-vs-Position are not connected."
           });
         }
       }
@@ -171,8 +171,8 @@ module.exports = async function handler(req, res) {
     return res.status(200).json({
       status:shortlist.length?"ok":"no_props",
       message:shortlist.length
-        ?"PropLine returned cross-book-validated line candidates only. Trap filter rejected unsupported/outlier lines. No statistically validated recommendations are issued because player game logs, minutes, injuries, starters, pace, spread and opponent Defense-vs-Position feeds are not connected."
-        :"PropLine returned NBA games but no supported two-sided player-prop lines across at least two bookmakers for the requested markets.",
+        ?"Only 1XBET player-prop lines are included. No other bookmaker is substituted. Unsupported or conflicting alternate lines are rejected. Player game logs, minutes, injuries, starters, pace, spread and opponent Defense-vs-Position feeds are not connected, so these are line candidates—not statistically validated recommendations."
+        :"No supported two-sided 1XBET player-prop lines were returned for the requested markets. No other bookmaker will be substituted.",
       provider:"PropLine",generatedAt:new Date().toISOString(),
       eventsChecked:upcoming.length,marketsRequested:MARKETS,
       topPick:null,
@@ -181,8 +181,8 @@ module.exports = async function handler(req, res) {
       statisticalRecommendationReady:false,
       statisticalRecommendationMessage:"Not enough verified player-performance and matchup data to estimate hit probability. Do not treat marketFairPct as a hit probability.",
       oneXBetBookCount,oneXBetPlayerPropCount,
-      oneXBetStatus:oneXBetPlayerPropCount>0?"1XBET player-prop markets returned by PropLine.":"PropLine did not return 1XBET NBA player-prop markets; its published coverage currently lists 1XBet NBA game lines only.",
-      cacheSeconds:300,bookmakerFilter:"All available PropLine bookmakers (PrizePicks synthetic prices excluded)",
+      oneXBetStatus:oneXBetPlayerPropCount>0?"1XBET player-prop markets returned by PropLine.":"No 1XBET NBA player-prop markets returned by PropLine; no other bookmaker will be substituted.",
+      cacheSeconds:300,bookmakerFilter:"1XBET only; no bookmaker substitution",
       gamesWithProps:upcoming.filter(e=>(e.bookmakers||[]).some(b=>(b.markets||[]).length)).length,
       requestsRemaining:remaining,requestsUsed:used,
       missingMarkets:oddsRes.headers.get("x-propline-missing-markets"),
