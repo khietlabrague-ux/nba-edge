@@ -75,10 +75,12 @@ function parseGameRows(payload,market){
         const date=meta.gameDate||meta.date||row.gameDate||row.date||"";
         if(value===null||!Number.isFinite(value)||!date)continue;
         const opponent=meta.opponent||row.opponent||{};
-        const opp=opponent.displayName||opponent.abbreviation||opponent.name||"Opponent";
+        const opp=opponent.displayName||opponent.name||"";
+        const teamNames={"Atlanta Hawks":"ATL","Boston Celtics":"BOS","Brooklyn Nets":"BKN","Charlotte Hornets":"CHA","Chicago Bulls":"CHI","Cleveland Cavaliers":"CLE","Dallas Mavericks":"DAL","Denver Nuggets":"DEN","Detroit Pistons":"DET","Golden State Warriors":"GSW","Houston Rockets":"HOU","Indiana Pacers":"IND","LA Clippers":"LAC","Los Angeles Clippers":"LAC","Los Angeles Lakers":"LAL","Memphis Grizzlies":"MEM","Miami Heat":"MIA","Milwaukee Bucks":"MIL","Minnesota Timberwolves":"MIN","New Orleans Pelicans":"NOP","New York Knicks":"NYK","Oklahoma City Thunder":"OKC","Orlando Magic":"ORL","Philadelphia 76ers":"PHI","Phoenix Suns":"PHX","Portland Trail Blazers":"POR","Sacramento Kings":"SAC","San Antonio Spurs":"SAS","Toronto Raptors":"TOR","Utah Jazz":"UTA","Washington Wizards":"WAS"};
+        const opponentAbbreviation=String(opponent.abbreviation||teamNames[opp]||"").toUpperCase();
         const atVs=String(meta.atVs||row.atVs||"").toLowerCase();
         const homeAway=atVs.includes("@")?"away":atVs.includes("vs")?"home":(meta.homeAway||row.homeAway||"");
-        rows.push({date,opponent:opp,opponentAbbreviation:opponent.abbreviation||opp,homeAway,value,result:meta.gameResult||row.gameResult||"",gameId:id,stats});
+        rows.push({date,opponent:opp,opponentAbbreviation,homeAway,value,result:meta.gameResult||row.gameResult||"",gameId:id,stats});
       }
     }
   }
