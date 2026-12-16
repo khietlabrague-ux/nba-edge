@@ -6,7 +6,7 @@ const clean = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9 ]/g," ").re
 function collectAthletes(node, out=[]) {
   if (!node || typeof node !== "object") return out;
   if (Array.isArray(node)) { for (const x of node) collectAthletes(x,out); return out; }
-  const type = String(node.type || node.type?.name || "").toLowerCase();
+  const type = String(typeof node.type === "string" ? node.type : (node.type?.name || node.type?.type || "")).toLowerCase();
   const id = node.id || node.athlete?.id;
   const name = node.displayName || node.fullName || node.athlete?.displayName;
   if (id && name && (type.includes("athlete") || node.athlete || node.position || node.sport)) {
