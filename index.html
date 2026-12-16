@@ -120,7 +120,8 @@ function sampleGraph(vals,line,games=[]){
  const max=Math.max(...vals,line,1),min=Math.min(0,...vals),span=Math.max(1,max-min);
  return '<div class="samplechart">'+ordered.map(g=>{
   const v=Number(g.value),h=Math.max(8,((v-min)/span)*105),cls=v>line?'':v<line?'below':'push';
-  const opp=g.opponentAbbreviation||g.opponent||'Opponent';\n  const matchup=(g.homeAway==='home'?'vs ':g.homeAway==='away'?'@ ':'')+opp;
+  const opp=g.opponentAbbreviation||g.opponent||'Opponent';
+  const matchup=(g.homeAway==='home'?'vs ':g.homeAway==='away'?'@ ':'')+opp;
   const date=g.date?new Date(g.date).toLocaleDateString(undefined,{month:'short',day:'numeric'}):'';
   const result=v>line?'HIT':v<line?'MISS':'PUSH';
   return '<div style="flex:1;min-width:0"><div class="samplebar '+cls+'" style="height:'+h+'px"><span>'+v+'</span></div><div class="sampleaxis">'+escapeHtml(matchup)+'</div><div class="sampleaxis">'+escapeHtml(date)+' · '+result+'</div></div>';
