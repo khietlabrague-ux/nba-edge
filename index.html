@@ -118,14 +118,18 @@ function oddsText(o){return (Number(o)>0?'+':'')+Number(o)}
 function sampleGraph(vals,line,games=[]){
  const ordered=games.length?games.slice().reverse():vals.slice().reverse().map((v,i)=>({value:v,opponent:'Game '+(vals.length-i),date:'',homeAway:''}));
  const max=Math.max(...vals,line,1),min=Math.min(0,...vals),span=Math.max(1,max-min);
+ const nbaTeams=new Set(['ATL','BOS','BKN','CHA','CHI','CLE','DAL','DEN','DET','GSW','HOU','IND','LAC','LAL','MEM','MIA','MIL','MIN','NOP','NYK','OKC','ORL','PHI','PHX','POR','SAC','SAS','TOR','UTA','WAS']);
  return '<div class="samplechart">'+ordered.map(g=>{
   const v=Number(g.value),h=Math.max(8,((v-min)/span)*105),cls=v>line?'':v<line?'below':'push';
+  const rawAbbr=String(g.opponentAbbreviation||'').toUpperCase().replace(/[^A-Z]/g,'');
+  const abbr=nbaTeams.has(rawAbbr)?rawAbbr:'';
+  const logo=abbr?'<img src="https://a.espncdn.com/i/teamlogos/nba/500/'+abbr.toLowerCase()+'.png" alt="'+abbr+' logo" title="'+abbr+'" loading="lazy" style="width:24px;height:24px;object-fit:contain;display:block;margin:0 auto 3px" onerror="this.style.display=\'none\'">':'';
   const opp=g.opponentAbbreviation||g.opponent||'Opponent';
   const matchup=(g.homeAway==='home'?'vs ':g.homeAway==='away'?'@ ':'')+opp;
   const date=g.date?new Date(g.date).toLocaleDateString(undefined,{month:'short',day:'numeric'}):'';
   const result=v>line?'HIT':v<line?'MISS':'PUSH';
-  return '<div style="flex:1;min-width:0"><div class="samplebar '+cls+'" style="height:'+h+'px"><span>'+v+'</span></div><div class="sampleaxis">'+escapeHtml(matchup)+'</div><div class="sampleaxis">'+escapeHtml(date)+' · '+result+'</div></div>';
- }).join('')+'</div><div class="hint">Each bar is one completed game. Threshold line: '+line+'. Games are shown oldest to newest; actual opponents and dates are from ESPN.</div>';
+  return '<div style="flex:1;min-width:0">'+logo+'<div class="samplebar '+cls+'" style="height:'+h+'px"><span>'+v+'</span></div><div class="sampleaxis">'+escapeHtml(matchup)+'</div><div class="sampleaxis">'+escapeHtml(date)+' · '+result+'</div></div>';
+ }).join('')+'</div><div class="hint">Each bar is one completed game. Team logos identify each opponent. Threshold line: '+line+'. Games are shown oldest to newest; actual opponents and dates are from ESPN.</div>';
 }
 async function loadPlayerHistory(){
  const name=$('player').value.trim(),market=$('market').value,button=$('loadPlayerHistory'),status=$('playerHistoryStatus');
