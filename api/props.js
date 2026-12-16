@@ -83,7 +83,7 @@ module.exports = async function handler(req, res) {
               marketLabel:LABELS[p.market]||p.market,line:p.line,books:[]
             });
             groups.get(k).books.push({
-              book:book.title||book.key,over:p.over,under:p.under,
+              book:book.title||book.key,bookKey:book.key,over:p.over,under:p.under,
               overProb:implied(p.over),underProb:implied(p.under),
               updated:market.last_update||book.last_update||null
             });
@@ -143,7 +143,7 @@ module.exports = async function handler(req, res) {
             player:g.player,market:g.market,marketLabel:g.marketLabel,line:g.line,
             side:side.toUpperCase(),bestOdds:american(best[side]),bestBook:best.book,
             breakEvenPct:+(breakEven*100).toFixed(2),marketFairPct:+(fair*100).toFixed(2),
-            marketPriceEdge:+edge.toFixed(2),books:books.length,booksList:books.map(b=>({book:b.book})),
+            marketPriceEdge:+edge.toFixed(2),books:books.length,booksList:books.map(b=>({book:b.book,bookKey:b.bookKey})),
             lineValidation:"CONSENSUS_LINE",
             note:"Line passed cross-book validation: "+books.length+" distinct books agree on "+g.line+". This is still only odds/line validation, NOT a player hit probability. Player logs, minutes, injuries, starters, pace, spread and Defense-vs-Position are not connected."
           });
@@ -152,7 +152,7 @@ module.exports = async function handler(req, res) {
     }
     // Rank 1XBET-backed picks first; other bookmakers remain eligible as fallback.
     // A 1XBET-backed line is one actually returned by the provider, not inferred availability.
-    const has1XBet = (pick) => (pick.booksList||[]).some(b => /1xbet|onexbet/i.test(String(b.book||"")));
+    const has1XBet = (pick) => (pick.booksList||[]).some(b => /1xbet|onexbet/i.test(String(b.bookKey||"")+" "+String(b.book||"")));
     picks.sort((a,b)=>(Number(has1XBet(b))-Number(has1XBet(a))) || (b.marketPriceEdge-a.marketPriceEdge));
     // Balanced shortlist: cap either side at 3 of 5 when enough
     // positive-edge candidates exist on both sides. Never invent a pick:
