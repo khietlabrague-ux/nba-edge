@@ -1,12 +1,5 @@
-const crypto = require("crypto");
-
 const TABLE = "shurzy_pick_history";
 const allowed = new Set(["pending", "win", "loss", "push"]);
-function safeEqual(a, b) {
-  const x = Buffer.from(String(a || ""));
-  const y = Buffer.from(String(b || ""));
-  return x.length === y.length && crypto.timingSafeEqual(x, y);
-}
 function rowToPick(r) {
   return {
     id: r.id, date: r.created_at, player: r.player, market: r.market,
@@ -23,16 +16,14 @@ module.exports = async function handler(req, res) {
   if (origin && origin !== site) return res.status(403).json({ error: "Origin not allowed" });
   res.setHeader("Access-Control-Allow-Origin", site);
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS");
   if (req.method === "OPTIONS") return res.status(204).end();
-  if (!["GET", "POST", "PATCH", "DELETE"].includes(req.method)) return res.status(405).json({ error: "Method not allowed" });
+  if (!["GET", "POST", "PATCH"].includes(req.method)) return res.status(405).json({ error: "Method not allowed" });
 
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const password = process.env.SHURZY_HISTORY_PASSWORD;
-  if (!url || !key || !password) return res.status(503).json({ error: "History database is not fully configured." });
-  const auth = String(req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
-  if (!safeEqual(auth, password)) return res.status(401).json({ error: "Unlock history with your private history password." });
+  if (!url || !key) return res.status(503).json({ error: "History database is not fully configured." });
+  // Passwordless public dashboard mode. Destructive DELETE remains disabled by the method allowlist.
 
   const endpoint = url.replace(/\\/$/, "") + "/rest/v1/" + TABLE;
   const headers = { apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json" };
