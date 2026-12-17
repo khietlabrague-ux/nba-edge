@@ -166,27 +166,52 @@ $('loadPlayerHistory').onclick=loadPlayerHistory;
 $('analyze').onclick=analyze;
 function renderRanks(){const rows=analyses.slice().sort((a,b)=>b.edge-a.edge);$('rankingRows').innerHTML=rows.length?rows.map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+r.name+(r.team?' · '+r.team:'')+'</td><td>'+r.market+'</td><td>'+r.line+'</td><td>'+r.side+'</td><td>'+(r.rate*100).toFixed(1)+'%</td><td>'+(r.be*100).toFixed(1)+'%</td><td class="'+(r.edge>=0?'positive':'negative')+'">'+(r.edge>=0?'+':'')+r.edge.toFixed(1)+'%</td><td>'+r.n+'</td></tr>').join(''):'<tr><td colspan="9" class="hint">No props analyzed yet.</td></tr>'}
 $('clear').onclick=()=>{['player','team','line','samples'].forEach(id=>$(id).value='');$('sampleSize').value=10;$('overOdds').value='-110';$('underOdds').value='-110';window.loadedPlayerGames=null;$('playerHistoryStatus').textContent='Enter the player name and market, then load verified game logs with opponent names.';$('analysisResult').innerHTML='<div class="empty">Form cleared.</div>'};$('clearRankings').onclick=()=>{analyses=[];$('propCount').textContent='0';$('topEdge').textContent='—';renderRanks()};
+function dailySnapshotKey(){return 'shurzyDailyTop5_'+isoDate(new Date());}
+function renderDailyPicks(picks,meta,locked){
+  const box=$('dailyPicks'),status=$('picksStatus'),updated=$('picksUpdated');
+  const card=(p,rank,index)=>'<article class="pickcard"><div class="picktop"><span class="tag">TOP '+rank+' · '+escapeHtml(p.side)+' · '+escapeHtml(p.marketLabel)+'</span><span class="hint">'+escapeHtml(p.bestBook)+'</span></div><div class="pickname">'+escapeHtml(p.player)+'</div><div class="pickmeta">'+p.line+' · '+escapeHtml(p.matchup)+'</div><div class="pickstats"><div><b>'+escapeHtml(p.bestOdds)+'</b><span>Saved odds</span></div><div><b>'+p.breakEvenPct+'%</b><span>Break-even</span></div><div><b>'+p.marketFairPct+'%</b><span>Market consensus*</span></div></div><p class="picknote">'+escapeHtml(p.note)+'</p><p class="picknote"><b>Not a confirmed pick:</b> no player hit-probability model is connected yet.</p><div class="pickactions"><button data-track-pick="'+index+'">Track pick</button></div></article>';
+  window.currentDailyPicks=picks;
+  box.innerHTML=picks.map((p,i)=>card(p,i+1,i)).join('')||'<div class="empty">No saved Top 5 for today.</div>';
+  status.textContent=locked?'Today\'s Top 5 is LOCKED. Reopening or refreshing will not replace these picks.':'Saving today\'s first Top 5 snapshot…';
+  const tf=meta?.trapFilter||{};
+  updated.textContent='Original snapshot: '+new Date(meta?.generatedAt||Date.now()).toLocaleString()+' · '+(locked?'Fixed for today · ':'')+'Trap filter rejected '+(tf.rejectedOutlierLines||0)+' outlier/conflicting lines and '+(tf.rejectedLinesWithFewerThanTwoBooks||0)+' lines with fewer than 2 books · 1XBET player-prop markets: '+(meta?.oneXBetPlayerPropCount||0)+'.';
+}
 async function loadDailyPicks(){
-  const box=$('dailyPicks'),status=$('picksStatus'),updated=$('picksUpdated'),topBox=$('topPickCard');
-  if(topBox)topBox.innerHTML='';
-  status.textContent='Loading live NBA player prop markets…';box.innerHTML='<div class="empty">Fetching current player prop lines…</div>';
+  const box=$('dailyPicks'),status=$('picksStatus'),updated=$('picksUpdated');
+  const key=dailySnapshotKey();
+  let saved=null;
+  try{saved=JSON.parse(localStorage.getItem(key)||'null')}catch{}
+  if(saved?.picks?.length){
+    renderDailyPicks(saved.picks,saved.meta,true);
+    try{
+      const check=await fetch('/api/props',{cache:'no-store'});
+      if(!check.ok)throw new Error('Live feed unavailable');
+      await check.json();
+      status.textContent='Today\'s Top 5 is LOCKED. Live odds may change, but the original Top 5 and Top 1 stay unchanged until the next local calendar day.';
+    }catch(e){
+      status.textContent='Today\'s Top 5 is LOCKED and saved in this browser. Live odds could not be checked; the original picks remain unchanged.';
+    }
+    return;
+  }
+  status.textContent='Loading today\'s first set of NBA prop candidates…';
+  box.innerHTML='<div class="empty">Fetching and saving today\'s first Top 5…</div>';
   try{
     const r=await fetch('/api/props',{cache:'no-store'});const data=await r.json();
     if(!r.ok)throw new Error(data.detail||data.error||('API error '+r.status));
     if(!data.picks||!data.picks.length){
       status.textContent=data.message||'No player props currently available.';
-      if(data.providerErrors&&data.providerErrors.length)status.textContent+=' Provider response: '+data.providerErrors.map(x=>x.error?.status||'error').join(', ');
-      box.innerHTML='<div class="empty">'+(data.status==='no_games'?'No upcoming NBA games returned.':'No supported player props returned yet. This can happen when books have not posted lines or your Odds API plan does not include NBA player props.')+'</div>';updated.textContent='';return;
+      box.innerHTML='<div class="empty">'+(data.status==='no_games'?'No upcoming NBA games returned.':'No supported player props returned yet. No daily snapshot was created; try again when lines are available.')+'</div>';
+      updated.textContent='';return;
     }
-    status.textContent=data.message+' Games checked: '+data.eventsChecked+'.';
-    const card=(p,rank,index)=>'<article class="pickcard"><div class="picktop"><span class="tag">CANDIDATE #'+rank+' · '+escapeHtml(p.side)+' · '+escapeHtml(p.marketLabel)+'</span><span class="hint">'+escapeHtml(p.bestBook)+'</span></div><div class="pickname">'+escapeHtml(p.player)+'</div><div class="pickmeta">'+p.line+' · '+escapeHtml(p.matchup)+'</div><div class="pickstats"><div><b>'+escapeHtml(p.bestOdds)+'</b><span>Best odds</span></div><div><b>'+p.breakEvenPct+'%</b><span>Break-even</span></div><div><b>'+p.marketFairPct+'%</b><span>Market consensus*</span></div></div><p class="picknote">'+escapeHtml(p.note)+'</p><p class="picknote"><b>Not a confirmed pick:</b> no player hit-probability model is connected yet.</p><div class="pickactions"><button data-track-pick="'+index+'">Track candidate</button></div></article>';
-
-    if(topBox)topBox.innerHTML='';
-    window.currentDailyPicks=data.picks;
-    box.innerHTML=data.picks.map((p,i)=>card(p,i+1,i)).join('')||'<div class="empty">No cross-book validated candidates.</div>';
-    const tf=data.trapFilter||{};
-    updated.textContent='Updated '+new Date(data.generatedAt).toLocaleString()+' · Trap filter rejected '+(tf.rejectedOutlierLines||0)+' outlier/conflicting lines and '+(tf.rejectedLinesWithFewerThanTwoBooks||0)+' lines with fewer than 2 books · 1XBET player-prop markets: '+(data.oneXBetPlayerPropCount||0)+'.';
-  }catch(e){status.textContent='Could not load live props: '+e.message;box.innerHTML='<div class="empty">The live prop feed is unavailable. Check that PROPLINE_API_KEY is saved in Vercel and redeploy after changing it. After changing environment variables, redeploy the project.</div>';updated.textContent='';}
+    const snapshot={date:isoDate(new Date()),savedAt:new Date().toISOString(),meta:{generatedAt:data.generatedAt,trapFilter:data.trapFilter,oneXBetPlayerPropCount:data.oneXBetPlayerPropCount},picks:data.picks.slice(0,5)};
+    localStorage.setItem(key,JSON.stringify(snapshot));
+    renderDailyPicks(snapshot.picks,snapshot.meta,false);
+    status.textContent='Today\'s first Top 5 has been LOCKED in this browser. Top 1 will not change when you reopen or refresh the website.';
+  }catch(e){
+    status.textContent='Could not load live props: '+e.message;
+    box.innerHTML='<div class="empty">The live prop feed is unavailable. Check that PROPLINE_API_KEY is saved in Vercel and redeploy after changing it.</div>';
+    updated.textContent='';
+  }
 }
 function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function saveHistory(){localStorage.setItem('shurzyPickHistory',JSON.stringify(pickHistory));renderHistory()}
