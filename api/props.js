@@ -49,7 +49,7 @@ module.exports = async function handler(req, res) {
     const events = Array.isArray(payload) ? payload : (Array.isArray(payload.events) ? payload.events : []);
     const now = Date.now();
     const upcoming = events
-      .filter(e => e && e.commence_time && new Date(e.commence_time).getTime() > now - 4*60*60*1000)
+      .filter(e => e && e.commence_time && new Date(e.commence_time).getTime() > now)
       .sort((a,b)=>new Date(a.commence_time)-new Date(b.commence_time));
 
     if (!upcoming.length) return res.status(200).json({
