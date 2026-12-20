@@ -219,11 +219,11 @@ async function enrichRecentLogs(picks){
  const enriched=await Promise.all(picks.map(async p=>{
   const cacheKey=[p.player,p.marketLabel,p.line,p.side].join('|');
   const cached=cache[cacheKey];let games=cached&&now-cached.savedAt<15*60*1000?cached.games:null;
-  if(!games){try{const r=await fetch('/api/player-history?player='+encodeURIComponent(p.player)+'&market='+encodeURIComponent(p.marketLabel),{cache:'no-store'});const d=await r.json();if(r.ok&&Array.isArray(d.games)){games=d.games;cache[cacheKey]={savedAt:now,games};}}catch{}}
-  if(!games?.length)return {...p,recentGames:0,recentHits:0,recentRate:null};
+  if(!games){try{const r=await fetch('/api/player-history?player='+encodeURIComponent(p.player)+'&market='+encodeURIComponent(p.marketLabel),{cache:'no-store'});const d=await r.json();if(r.ok&&Array.isArray(d.games)){games=d.games;cache[cacheKey]={savedAt:now,games,playerId:d.playerId};}}catch{}}
+  if(!games?.length)return {...p,espnPlayerId:cached?.playerId||null,recentGames:0,recentHits:0,recentRate:null};
   const decisions=games.filter(g=>Number(g.value)!==Number(p.line));
   const hits=decisions.filter(g=>p.side==='OVER'?Number(g.value)>Number(p.line):Number(g.value)<Number(p.line)).length;
-  return {...p,recentGames:decisions.length,recentHits:hits,recentRate:decisions.length?hits/decisions.length:null};
+  return {...p,espnPlayerId:cache[cacheKey]?.playerId||cached?.playerId||null,recentGames:decisions.length,recentHits:hits,recentRate:decisions.length?hits/decisions.length:null};
  }));
  try{localStorage.setItem('shurzyRecentLogCache',JSON.stringify(cache))}catch{}
  return enriched;
