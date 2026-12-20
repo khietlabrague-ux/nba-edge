@@ -277,7 +277,7 @@ async function loadDailyPicks(){
     if(!data.picks||!data.picks.length){
       if(saved?.picks?.length){
         status.textContent='Previous Top 5 is FINAL and safely saved. No new future-game props are available yet; keeping the old Top 5 visible.';
-        renderDailyPicks(saved.picks,saved.meta,true);
+        await showDailyPicks(saved.picks,saved.meta,true);
       }else{
         status.textContent=data.message||'No player props currently available.';
         box.innerHTML='<div class="empty">'+(data.status==='no_games'?'No upcoming NBA games returned.':'No supported player props returned yet. No daily snapshot was created; try again when lines are available.')+'</div>';
@@ -292,7 +292,7 @@ async function loadDailyPicks(){
     status.textContent=saved?.picks?.length?'Previous FINAL Top 5 archived. New Top 5 loaded and locked; Top 1 will stay stable until these games are FINAL.':'First Top 5 saved and locked; Top 1 will stay stable until these games are FINAL.';
   }catch(e){
     status.textContent='Could not check or refresh live props: '+e.message;
-    if(saved?.picks?.length)renderDailyPicks(saved.picks,saved.meta,true);
+    if(saved?.picks?.length)await showDailyPicks(saved.picks,saved.meta,true);
     else{box.innerHTML='<div class="empty">The live prop feed is unavailable. Check the Vercel deployment and PropLine connection.</div>';updated.textContent='';}
   }finally{dailyPicksLoading=false;}
 }
