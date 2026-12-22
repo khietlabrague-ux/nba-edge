@@ -213,45 +213,37 @@ function archiveTop5(snapshot){
 }
 function americanToDecimal(v){const n=Number(String(v||'').replace('+',''));return n>0?1+n/100:1+100/Math.abs(n);}
 function decimalToAmerican(d){return d>=2?'+'+Math.round((d-1)*100):String(-Math.round(100/(d-1)));}
-async function enrichRecentLogs(picks){
- let cache={};try{cache=JSON.parse(localStorage.getItem('shurzyRecentLogCache')||'{}')}catch{}
- const now=Date.now();
- const enriched=await Promise.all(picks.map(async p=>{
-  const cacheKey=[p.player,p.marketLabel,p.line,p.side].join('|');
-  const cached=cache[cacheKey];let games=cached&&now-cached.savedAt<15*60*1000?cached.games:null;
-  if(!games){try{const r=await fetch('/api/player-history?player='+encodeURIComponent(p.player)+'&market='+encodeURIComponent(p.marketLabel),{cache:'no-store'});const d=await r.json();if(r.ok&&Array.isArray(d.games)){games=d.games;cache[cacheKey]={savedAt:now,games,playerId:d.playerId};}}catch{}}
-  if(!games?.length)return {...p,espnPlayerId:cached?.playerId||null,recentGames:0,recentHits:0,recentRate:null};
-  const decisions=games.filter(g=>Number(g.value)!==Number(p.line));
-  const hits=decisions.filter(g=>p.side==='OVER'?Number(g.value)>Number(p.line):Number(g.value)<Number(p.line)).length;
-  return {...p,espnPlayerId:cache[cacheKey]?.playerId||cached?.playerId||null,recentGames:decisions.length,recentHits:hits,recentRate:decisions.length?hits/decisions.length:null};
- }));
- try{localStorage.setItem('shurzyRecentLogCache',JSON.stringify(cache))}catch{}
- return enriched;
-}
+function americanToDecimal(v){const n=Number(String(v||'').replace('+',''));return n>0?1+n/100:1+100/Math.abs(n);}
+function decimalToAmerican(d){return d>=2?'+'+Math.round((d-1)*100):String(-Math.round(100/(d-1)));}
 function renderParlay(picks){
  const target=$('parlayCard');
- const qualified=picks.filter(p=>p.recentGames>=8&&p.recentRate!==null&&p.recentRate>=.8&&p.recentRate>Number(p.breakEvenPct)/100);
- let pair=null;
- for(let i=0;i<qualified.length&&!pair;i++)for(let j=i+1;j<qualified.length;j++)if(qualified[i].eventId!==qualified[j].eventId&&qualified[i].player!==qualified[j].player){pair=[qualified[i],qualified[j]];break;}
- if(!pair){target.innerHTML='<div class="parlay-title"><b>2-LEG PARLAY · VERIFIED FILTER</b><span class="tag">NO QUALIFIER</span></div><p class="picknote">Wala pang dalawang picks na parehong may at least 8 valid games sa last 10, 80%+ historical hit rate, at hit rate na mas mataas sa break-even. Hindi tayo pipilit gumawa ng parlay kung kulang ang ebidensya.</p>';return;}
- const d=americanToDecimal(pair[0].bestOdds)*americanToDecimal(pair[1].bestOdds);
- target.innerHTML='<div class="parlay-title"><b>2-LEG PARLAY · DATA FILTER PASSED</b><span class="tag">2 DIFFERENT GAMES</span></div><div class="parlay-legs">'+pair.map(p=>'<div class="parlay-leg"><b>'+escapeHtml(p.player)+' · '+p.side+'</b><div>'+escapeHtml(p.marketLabel)+' '+p.line+' · '+escapeHtml(p.matchup)+'</div><div class="positive">'+p.recentHits+'/'+p.recentGames+' recent hits · '+(p.recentRate*100).toFixed(0)+'%</div><div class="hint">'+escapeHtml(p.bestBook)+' '+escapeHtml(p.bestOdds)+'</div></div>').join('')+'</div><div class="parlay-title" style="margin-top:10px"><span class="hint">Combined odds</span><span class="parlay-total">'+decimalToAmerican(d)+'</span></div><p class="picknote">Both legs passed the historical sample filter, not a guarantee or a calibrated win-probability model. Check both lines and odds again before placing.</p>';
+ const legs=[];const seenGames=new Set(),seenPlayers=new Set();
+ for(const p of picks){
+  if(p.side!=='OVER'||!(p.market==='player_points'&&Number(p.line)===2.5||p.market==='player_rebounds'&&Number(p.line)===0.5||p.market==='player_assists'&&Number(p.line)===0.5))continue;
+  if(seenGames.has(p.eventId)||seenPlayers.has(p.player))continue;
+  legs.push(p);seenGames.add(p.eventId);seenPlayers.add(p.player);
+  if(legs.length===5)break;
+ }
+ if(legs.length<3){
+  target.innerHTML='<div class="parlay-title"><b>1Q PARLAY · 3–5 LEGS</b><span class="tag">WAIT FOR 3+</span></div><p class="picknote">Kailangan ng hindi bababa sa 3 valid first-quarter picks mula sa magkakaibang games. '+legs.length+' lang ang pumasa ngayon, kaya hindi muna tayo gagawa ng parlay.</p>';return;
+ }
+ const d=legs.reduce((acc,p)=>acc*americanToDecimal(p.bestOdds),1);
+ target.innerHTML='<div class="parlay-title"><b>1Q PARLAY · '+legs.length+' LEGS</b><span class="tag">Q1 ONLY</span></div><div class="parlay-legs">'+legs.map(p=>'<div class="parlay-leg"><b>'+escapeHtml(p.player)+' · OVER</b><div>'+escapeHtml(p.marketLabel)+' · '+(p.market==='player_points'?'3+ points':p.market==='player_rebounds'?'1+ rebound':'1+ assist')+'</div><div>'+escapeHtml(p.matchup)+'</div><div class="hint">'+escapeHtml(p.bestBook)+' '+escapeHtml(p.bestOdds)+' · '+p.books+' books</div></div>').join('')+'</div><div class="parlay-title" style="margin-top:10px"><span class="hint">Combined odds equivalent</span><span class="parlay-total">'+decimalToAmerican(d)+'</span></div><p class="picknote">All legs are first-quarter markets and from different games. Combined odds are an estimate from the displayed individual prices; this is not a guarantee. Confirm the same lines are still available before placing.</p>';
 }
 function marketBadgeClass(label){const s=String(label||'').toLowerCase();if(s.includes('assist')||s.includes('(ast)'))return 'market-assists';if(s.includes('rebound')||s.includes('(reb)'))return 'market-rebounds';if(s.includes('point')||s.includes('(pts)'))return 'market-points';if(s.includes('pra')||s.includes('points +')||s.includes('rebounds +')||s.includes('fantasy'))return 'market-combo';return '';}
 function renderDailyPicks(picks,meta,locked){
  const box=$('dailyPicks'),updated=$('picksUpdated');
  const card=(p,rank,index)=>{
-  const rate=p.recentRate===null?null:Math.round(p.recentRate*100),sample=p.recentGames||0,hitLabel=rate===null?'NO LOG':p.recentHits+'/'+sample;
-  const avatar='https://a.espncdn.com/i/headshots/nba/players/full/'+encodeURIComponent(p.espnPlayerId||'')+'.png';
-  return '<article class="pickcard"><img class="pickavatar" src="'+avatar+'" alt="" onerror="this.style.visibility=\'hidden\'"><div class="pickbody"><div class="picktop"><span class="tag">TOP '+rank+' · '+escapeHtml(p.side)+' · '+escapeHtml(p.marketLabel)+'</span><span class="hint">'+escapeHtml(p.bestBook)+'</span></div><div class="pickname">'+escapeHtml(p.player)+'</div><div class="pickmeta">'+p.line+' · '+escapeHtml(p.matchup)+'</div><div class="pickstats"><div><b>'+escapeHtml(p.bestOdds)+'</b> <span>Odds</span></div><div><b>'+p.breakEvenPct+'%</b> <span>Break-even</span></div><div><b>'+sample+'</b> <span>Valid games</span></div></div><div class="hitbar"><i style="width:'+(rate===null?0:rate)+'%"></i></div><p class="picknote">Last 10 actual games: '+hitLabel+(rate===null?' · log unavailable':' · '+rate+'% historical hit rate')+'</p><div class="pickactions"><button data-track-pick="'+index+'">Track pick</button></div></div><div class="hitbadge">'+hitLabel+'</div></article>';
+  const threshold=p.market==='player_points'?'3+ PTS':p.market==='player_rebounds'?'1+ REB':'1+ AST';
+  return '<article class="pickcard"><div class="pickavatar" style="display:grid;place-items:center;font-weight:900;color:#dbe8f8">'+(p.market==='player_points'?'PTS':p.market==='player_rebounds'?'REB':'AST')+'</div><div class="pickbody"><div class="picktop"><span class="tag '+marketBadgeClass(p.marketLabel)+'">TOP '+rank+' · 1Q OVER · '+escapeHtml(p.marketLabel)+'</span><span class="hint">'+escapeHtml(p.bestBook)+'</span></div><div class="pickname">'+escapeHtml(p.player)+'</div><div class="pickmeta">'+threshold+' · '+escapeHtml(p.matchup)+'</div><div class="pickstats"><div><b>'+escapeHtml(p.bestOdds)+'</b> <span>Odds</span></div><div><b>'+p.breakEvenPct+'%</b> <span>Break-even</span></div><div><b>'+p.books+'</b> <span>Books agree</span></div></div><p class="picknote">First quarter only · cross-book line validation · no full-game hit rate used.</p><div class="pickactions"><button data-track-pick="'+index+'">Track pick</button></div></div><div class="hitbadge">'+threshold+'</div></article>';
  };
  window.currentDailyPicks=picks;
  box.innerHTML=picks.map((p,i)=>card(p,i+1,i)).join('')||'<div class="empty">No saved Top 5 for today.</div>';
  renderParlay(picks);
  const tf=meta?.trapFilter||{};
- updated.textContent='Original snapshot: '+new Date(meta?.generatedAt||Date.now()).toLocaleString()+' · '+(locked?'Saved Top 5 · ':'New slate · ')+'ESPN recent game logs · Trap filter rejected '+(tf.rejectedOutlierLines||0)+' outlier/conflicting lines · 1XBET markets returned: '+(meta?.oneXBetPlayerPropCount||0)+'.';
+ updated.textContent='Original snapshot: '+new Date(meta?.generatedAt||Date.now()).toLocaleString()+' · '+(locked?'Saved Top 5 · ':'New slate · ')+'Q1-only markets · Trap filter rejected '+(tf.rejectedOutlierLines||0)+' outlier/conflicting lines · 1XBET markets returned: '+(meta?.oneXBetPlayerPropCount||0)+'.';
 }
-async function showDailyPicks(picks,meta,locked){const enriched=await enrichRecentLogs(picks);renderDailyPicks(enriched,meta,locked);}
+async function showDailyPicks(picks,meta,locked){renderDailyPicks(picks,meta,locked);}
 async function loadDailyPicks(){
   if(dailyPicksLoading)return;
   dailyPicksLoading=true;
