@@ -60,6 +60,8 @@ module.exports = async function handler(req, res) {
         if (book.key === "prizepicks") continue;
         for (const market of (book.markets||[])) {
           if (!MARKETS.includes(market.key)) continue;
+          // Require the provider's explicit Q1 marker; never relabel full-game lines.
+          if (market.period !== "q1") continue;
           const byPlayerLine = new Map();
           for (const o of (market.outcomes||[])) {
             if (!o.description || !Number.isFinite(Number(o.point)) || !["Over","Under"].includes(o.name) || !Number.isFinite(Number(o.price))) continue;
