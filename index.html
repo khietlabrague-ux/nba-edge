@@ -26,7 +26,7 @@ footer{margin-top:28px;border-top:1px solid var(--line);padding-top:15px;color:v
 <body><main class="wrap">
 <header><div><div class="brand">SHURZY <span>NBA PROPS AI</span></div><div class="sub">LIVE SCOREBOARD · PLAYER PROP LAB · EDGE ANALYSIS</div></div><div class="actions"><span class="pill" id="feedState">Checking scoreboard…</span><button class="primary" id="refresh">↻ Refresh data</button></div></header>
 <h1>Find the <em>edge.</em></h1><p class="intro">NBA game center and NBA player-prop research dashboard. Verify actual lines first, then evaluate statistical value when the required NBA data feeds are connected.</p>
-<div class="notice"><b>Data status:</b> ESPN scoreboard is available when its feed responds. The live Q1 odds endpoint checks first-quarter PTS, REB and AST only. PA, PR and RA are excluded from Q1 because they are not supported by the verified Q1 stats used here. All available Q1 candidates are checked separately for 90–100% historical hit rate; Top 5 display is separate.</div>
+<div class="notice"><b>Data status:</b> ESPN scoreboard is available when its feed responds. The live Q1 odds endpoint checks first-quarter PTS, REB and AST only. Combo markets (PA, PR, RA and PRA) have been removed; Q1 uses PTS, REB and AST only. All available Q1 candidates are checked separately for 90–100% historical hit rate; Top 5 display is separate.</div>
 <nav class="tabs"><button class="tab active" data-tab="overview">Overview</button><button class="tab" data-tab="daily">Daily Top 5</button><button class="tab" data-tab="games">Games</button><button class="tab" data-tab="props">Prop Lab · All Markets</button><button class="tab" data-tab="rankings">Edge Rankings</button><button class="tab" data-tab="history">Pick History</button><button class="tab" data-tab="guide">How it works</button></nav>
 <section class="panel active" id="overview">
 <div class="grid">
@@ -51,19 +51,19 @@ footer{margin-top:28px;border-top:1px solid var(--line);padding-top:15px;color:v
 <div class="games" id="allGames"><div class="empty">Loading schedule…</div></div>
 </section>
 <section class="panel" id="props">
-<div class="section"><div><h2>Player Prop Analyzer</h2><p>Choose any market, add the sportsbook line and paste recent game results (newest first).</p></div></div>
+<div class="section"><div><h2>Player Prop Analyzer</h2><p>Choose a non-combo market, add the sportsbook line and paste recent game results (newest first).</p></div></div>
 <div class="card">
 <div class="formgrid">
 <label>Player name<input id="player" placeholder="e.g. Jayson Tatum"></label>
 <label>Team<input id="team" placeholder="e.g. BOS"></label>
-<label>Market<select id="market"><option>Points (PTS)</option><option>Rebounds (REB)</option><option>Assists (AST)</option><option>3-Pointers Made (3PM)</option><option>Points + Rebounds (PR)</option><option>Points + Assists (PA)</option><option>Rebounds + Assists (RA)</option><option>Points + Rebounds + Assists (PRA)</option><option>Steals (STL)</option><option>Blocks (BLK)</option><option>Turnovers (TO)</option><option>Fantasy Points</option></select></label>
+<label>Market<select id="market"><option>Points (PTS)</option><option>Rebounds (REB)</option><option>Assists (AST)</option><option>3-Pointers Made (3PM)</option><option>Steals (STL)</option><option>Blocks (BLK)</option><option>Turnovers (TO)</option><option>Fantasy Points</option></select></label>
 <label>Prop line<input id="line" type="number" step="0.5" placeholder="e.g. 27.5"></label>
 <label>Over odds (American)<input id="overOdds" type="number" value="-110"></label>
 <label>Under odds (American)<input id="underOdds" type="number" value="-110"></label>
 <label>Recent game results (actual stats)<input id="samples" placeholder="Load load the last 10 actual games or enter values manually"></label>
 <label>Sample size<input id="sampleSize" type="number" min="1" max="10" value="10"></label>
 </div>
-<div class="marketchips"><button data-market="Points (PTS)">PTS</button><button data-market="Rebounds (REB)">REB</button><button data-market="Assists (AST)">AST</button><button data-market="3-Pointers Made (3PM)">3PM</button><button data-market="Points + Rebounds + Assists (PRA)">PRA</button><button data-market="Steals (STL)">STL</button><button data-market="Blocks (BLK)">BLK</button></div>
+<div class="marketchips"><button data-market="Points (PTS)">PTS</button><button data-market="Rebounds (REB)">REB</button><button data-market="Assists (AST)">AST</button><button data-market="3-Pointers Made (3PM)">3PM</button><button data-market="Steals (STL)">STL</button><button data-market="Blocks (BLK)">BLK</button></div>
 <div class="actions"><button id="loadPlayerHistory">↻ Load last 10 actual games</button><button class="primary" id="analyze">Analyze prop</button><button id="clear">Clear form</button></div><p class="hint" id="playerHistoryStatus">Enter the player name and market, then load verified game logs with opponent names.</p>
 <div class="result" id="analysisResult"><div class="empty">Enter a player, market, line and recent results to calculate the historical hit rate and break-even edge.</div></div>
 </div>
@@ -97,7 +97,7 @@ footer{margin-top:28px;border-top:1px solid var(--line);padding-top:15px;color:v
 <div class="twocol">
 <div class="card"><h3>Break-even percentage</h3><p class="hint">For negative American odds: abs(odds) ÷ (abs(odds) + 100). For positive odds: 100 ÷ (odds + 100).</p><p>Example: -110 odds = 52.38% break-even.</p></div>
 <div class="card"><h3>Historical edge</h3><p class="hint">Historical hit rate minus break-even percentage. If 4 of 5 results clear the line, hit rate is 80% and edge versus -110 is +27.62 percentage points.</p></div>
-<div class="card"><h3>All Markets</h3><p class="hint">PTS, REB, AST, 3PM, PR, PA, RA, PRA, STL, BLK, turnovers and fantasy points are available. Combined markets require you to enter the combined stat for each game.</p></div>
+<div class="card"><h3>All Markets</h3><p class="hint">PTS, REB, AST, 3PM, STL, BLK, turnovers and fantasy points are available. Combo markets are removed.</p></div>
 <div class="card"><h3>What is not connected yet</h3><p class="hint">Automated player game logs, Defense vs Position, confirmed starters, injury impact, team pace and spread analysis still need verified data feeds. Until then, the site shows verified multi-bookmaker line candidates only—not final Top 5 recommendations or projected hit probabilities.</p></div>
 </div>
 </section>
