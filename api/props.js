@@ -105,8 +105,8 @@ module.exports = async function handler(req, res) {
         g,
         uniqueBooks:new Set(g.books.map(b=>String(b.book||"").toLowerCase())).size
       }));
-      const supported=lineBookCounts.filter(x=>x.uniqueBooks>=2);
-      rejectedLowBookLines += lineBookCounts.filter(x=>x.uniqueBooks<2).length;
+      const supported=lineBookCounts.filter(x=>x.uniqueBooks>=1);
+      rejectedLowBookLines += lineBookCounts.filter(x=>x.uniqueBooks<1).length;
       if (!supported.length) continue;
       // Most widely supported line is the market's reference line.
       supported.sort((a,b)=>b.uniqueBooks-a.uniqueBooks);
@@ -129,7 +129,6 @@ module.exports = async function handler(req, res) {
         const booksByName=new Map();
         for (const b of g.books) booksByName.set(String(b.book||"").toLowerCase(),b);
         const books=[...booksByName.values()];
-        if (books.length<2) continue;
         const fairOver=books.reduce((sum,b)=>sum+b.overProb/(b.overProb+b.underProb),0)/books.length;
         const fairUnder=1-fairOver;
         for (const side of ["over"]) {
@@ -154,7 +153,7 @@ module.exports = async function handler(req, res) {
     const has1XBet = (pick) => (pick.booksList||[]).some(b => /1xbet|onexbet/i.test(String(b.bookKey||"")+" "+String(b.book||"")));
     picks.sort((a,b)=>(Number(has1XBet(b))-Number(has1XBet(a))) || (b.marketPriceEdge-a.marketPriceEdge));
     // First-quarter OVER recommendations only. Keep at most one pick per player/game.
-    const positive=picks.filter(p=>p.side==="OVER"&&p.marketPriceEdge>0);
+    // The parlay pool is independent of the Top 5 and includes every supported Q1 PTS/REB/AST OVER line. Historical Q1 hit rate is checked separately by the browser.\n    const parlayCandidates=picks.filter(p=>p.side==="OVER");\n    const positive=picks.filter(p=>p.side==="OVER"&&p.marketPriceEdge>0);
     const shortlist=[];
     for(const p of positive){
       if(shortlist.length>=5)break;
@@ -163,8 +162,8 @@ module.exports = async function handler(req, res) {
     return res.status(200).json({
       status:shortlist.length?"ok":"no_props",
       message:shortlist.length
-        ?"First-quarter OVER candidates only: 3+ points (line 2.5), 1+ rebounds (line 0.5), or 1+ assists (line 0.5). Each line must be supported by at least two books. These are market-validated candidates, not guaranteed outcomes."
-        :"No first-quarter lines matched the requested 3+ points / 1+ rebounds / 1+ assists thresholds across at least two bookmakers.",
+        ?"First-quarter OVER candidates only: 3+ points (line 2.5), 1+ rebounds (line 0.5), or 1+ assists (line 0.5). Each line must be returned by at least one real bookmaker. These are market candidates, not guaranteed outcomes."
+        :"No first-quarter points, rebounds or assists lines matched the requested thresholds.",
       provider:"PropLine",generatedAt:new Date().toISOString(),
       eventsChecked:upcoming.length,marketsRequested:MARKETS,period:"q1",
       topPick:null,
