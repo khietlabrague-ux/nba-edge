@@ -272,7 +272,7 @@ function renderDailyPicks(picks,meta,locked){
  };
  window.currentDailyPicks=picks;
  box.innerHTML=picks.map((p,i)=>card(p,i+1,i)).join('')||'<div class="empty">No saved Top 5 for today.</div>';
- renderParlay(picks);
+ renderParlay(Array.isArray(meta?.parlayCandidates)&&meta.parlayCandidates.length?meta.parlayCandidates:picks);
  const tf=meta?.trapFilter||{};
  updated.textContent='Original snapshot: '+new Date(meta?.generatedAt||Date.now()).toLocaleString()+' · '+(locked?'Saved Top 5 · ':'New slate · ')+'Q1-only markets · Trap filter rejected '+(tf.rejectedOutlierLines||0)+' outlier/conflicting lines · 1XBET markets returned: '+(meta?.oneXBetPlayerPropCount||0)+'.';
 }
@@ -290,7 +290,16 @@ async function loadDailyPicks(){
       status.textContent='Checking whether every game in the saved Top 5 is FINAL…';
       const allFinal=await areAllPickGamesFinal(saved.picks);
       if(!allFinal){
-        status.textContent='Top 5 LOCKED: at least one game is not FINAL yet. Your original Top 1 and Top 5 are unchanged.';
+        // Keep the saved Top 5 stable, but refresh the independent Q1 parlay pool.
+        try{
+          const pr=await fetch('/api/props',{cache:'no-store'}),pd=await pr.json();
+          if(pr.ok&&Array.isArray(pd.parlayCandidates)){
+            saved.meta={...(saved.meta||{}),parlayCandidates:pd.parlayCandidates,trapFilter:pd.trapFilter,oneXBetPlayerPropCount:pd.oneXBetPlayerPropCount};
+            localStorage.setItem(key,JSON.stringify(saved));
+            renderParlay(pd.parlayCandidates);
+          }
+        }catch(e){ /* keep the saved parlay view if the feed is temporarily unavailable */ }
+        status.textContent='Top 5 LOCKED: at least one game is not FINAL yet. Original Top 1 and Top 5 unchanged; Q1 parlay candidates refreshed separately.';
         return;
       }
       status.textContent='All games in the previous Top 5 are FINAL. Saving the old set, then checking for the next slate…';
