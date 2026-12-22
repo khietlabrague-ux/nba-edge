@@ -26,7 +26,7 @@ footer{margin-top:28px;border-top:1px solid var(--line);padding-top:15px;color:v
 <body><main class="wrap">
 <header><div><div class="brand">SHURZY <span>NBA PROPS AI</span></div><div class="sub">LIVE SCOREBOARD · PLAYER PROP LAB · EDGE ANALYSIS</div></div><div class="actions"><span class="pill" id="feedState">Checking scoreboard…</span><button class="primary" id="refresh">↻ Refresh data</button></div></header>
 <h1>Find the <em>edge.</em></h1><p class="intro">NBA game center and NBA player-prop research dashboard. Verify actual lines first, then evaluate statistical value when the required NBA data feeds are connected.</p>
-<div class="notice"><b>Data status:</b> ESPN scoreboard is available when its feed responds. The live odds endpoint checks available bookmakers and requests PTS, REB, AST, PA, PR, PRA and RA where the provider supplies them. Picks require agreement from at least two books. Automated player logs, Defense vs Position, confirmed lineup, injuries, pace and spread analysis are not connected yet. A verified line is not automatically a recommendation.</div>
+<div class="notice"><b>Data status:</b> ESPN scoreboard is available when its feed responds. The live Q1 odds endpoint checks first-quarter PTS, REB and AST only. PA, PR and RA are excluded from Q1 because they are not supported by the verified Q1 stats used here. All available Q1 candidates are checked separately for 90–100% historical hit rate; Top 5 display is separate.</div>
 <nav class="tabs"><button class="tab active" data-tab="overview">Overview</button><button class="tab" data-tab="daily">Daily Top 5</button><button class="tab" data-tab="games">Games</button><button class="tab" data-tab="props">Prop Lab · All Markets</button><button class="tab" data-tab="rankings">Edge Rankings</button><button class="tab" data-tab="history">Pick History</button><button class="tab" data-tab="guide">How it works</button></nav>
 <section class="panel active" id="overview">
 <div class="grid">
@@ -249,7 +249,7 @@ async function renderParlay(picks){
  if(!groups.length){
   const errors=results.filter(x=>x.history?.error);
   const low=results.filter(x=>x.history&&!x.history.error&&!x.history.qualifies).length;
-  target.innerHTML='<div class="parlay-title"><b>1Q PARLAY PER GAME</b><span class="tag">NO QUALIFIERS</span></div><p class="picknote">Walang player na pumasa sa 90–100% Q1 hit rate sa 10 pinakahuling completed appearances. '+low+' hindi umabot sa filter.'+(errors.length?' May '+errors.length+' history lookup na hindi available; tingnan ang BALLDONTLIE access/key.':'')+' Hindi tayo gagawa ng pilit na parlay.</p>';return;
+  target.innerHTML='<div class="parlay-title"><b>1Q PARLAY PER GAME</b><span class="tag">NO QUALIFIERS</span></div><p class="picknote">Walang player na pumasa sa 90–100% Q1 hit rate sa 10 pinakahuling completed appearances. '+low+' hindi umabot sa filter.'+(errors.length?' May '+errors.length+' history lookup na hindi available sa PropLine Q1 stats.':'')+' Hindi tayo gagawa ng pilit na parlay.</p>';return;
  }
  target.innerHTML='<div class="parlay-title"><b>1Q PARLAY PER GAME</b><span class="tag">90–100% Q1 HIT RATE</span></div>'+
  groups.map((g,i)=>{
@@ -261,7 +261,7 @@ async function renderParlay(picks){
     return '<div class="parlay-leg"><b>'+escapeHtml(p.player)+' · OVER</b><div>'+threshold+' · '+escapeHtml(p.marketLabel)+'</div><div class="hint"><b>'+h.hitRate.toFixed(1)+'% Q1 hit rate</b> · '+h.hits+'/'+h.sampleSize+' games · verified period=1</div><div class="hint">'+escapeHtml(p.bestBook)+' '+escapeHtml(p.bestOdds)+'</div></div>';
    }).join('')+'</div><div class="parlay-title" style="margin-top:8px"><span class="hint">Combined odds estimate</span><span class="parlay-total">'+decimalToAmerican(d)+'</span></div></section>';
  }).join('')+
- '<p class="picknote">Bawat parlay ay hiwalay kada matchup. Q1-only data mula sa BALLDONTLIE period=1; kailangan eksaktong 10 completed appearances at 90–100% hits. Historical rate ito, hindi garantiya ng susunod na laro. I-check pa rin ang live line bago tumaya.</p>';
+ '<p class="picknote">Bawat parlay ay hiwalay kada matchup. Q1-only data mula sa PropLine period_q1; kailangan eksaktong 10 completed appearances at 90–100% hits. Historical rate ito, hindi garantiya ng susunod na laro. I-check pa rin ang live line bago tumaya.</p>';
 }
 function marketBadgeClass(label){const s=String(label||'').toLowerCase();if(s.includes('assist')||s.includes('(ast)'))return 'market-assists';if(s.includes('rebound')||s.includes('(reb)'))return 'market-rebounds';if(s.includes('point')||s.includes('(pts)'))return 'market-points';if(s.includes('pra')||s.includes('points +')||s.includes('rebounds +')||s.includes('fantasy'))return 'market-combo';return '';}
 function renderDailyPicks(picks,meta,locked){
@@ -300,7 +300,7 @@ async function loadDailyPicks(){
     }
     const r=await fetch('/api/props',{cache:'no-store'}),data=await r.json();
     if(!r.ok)throw new Error(data.detail||data.error||('API error '+r.status));
-    if(!data.picks||!data.picks.length){
+    if((!data.picks||!data.picks.length)&&(!data.parlayCandidates||!data.parlayCandidates.length)){
       if(saved?.picks?.length){
         status.textContent='Previous Top 5 is FINAL and safely saved. No new future-game props are available yet; keeping the old Top 5 visible.';
         await showDailyPicks(saved.picks,saved.meta,true);
@@ -312,7 +312,7 @@ async function loadDailyPicks(){
       return;
     }
     if(saved?.picks?.length)archiveTop5(saved);
-    const snapshot={date:isoDate(new Date()),savedAt:new Date().toISOString(),meta:{generatedAt:data.generatedAt,trapFilter:data.trapFilter,oneXBetPlayerPropCount:data.oneXBetPlayerPropCount},picks:data.picks.slice(0,5)};
+    const snapshot={date:isoDate(new Date()),savedAt:new Date().toISOString(),meta:{generatedAt:data.generatedAt,trapFilter:data.trapFilter,oneXBetPlayerPropCount:data.oneXBetPlayerPropCount,parlayCandidates:data.parlayCandidates||[]},picks:(data.picks||[]).slice(0,5)};
     localStorage.setItem(key,JSON.stringify(snapshot));
     await showDailyPicks(snapshot.picks,snapshot.meta,false);
     status.textContent=saved?.picks?.length?'Previous FINAL Top 5 archived. New Top 5 loaded and locked; Top 1 will stay stable until these games are FINAL.':'First Top 5 saved and locked; Top 1 will stay stable until these games are FINAL.';
