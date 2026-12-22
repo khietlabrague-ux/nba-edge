@@ -215,20 +215,53 @@ function americanToDecimal(v){const n=Number(String(v||'').replace('+',''));retu
 function decimalToAmerican(d){return d>=2?'+'+Math.round((d-1)*100):String(-Math.round(100/(d-1)));}
 function americanToDecimal(v){const n=Number(String(v||'').replace('+',''));return n>0?1+n/100:1+100/Math.abs(n);}
 function decimalToAmerican(d){return d>=2?'+'+Math.round((d-1)*100):String(-Math.round(100/(d-1)));}
-function renderParlay(picks){
+const q1HistoryCache=window.q1HistoryCache||(window.q1HistoryCache={});
+async function getVerifiedQ1History(p){
+ const key=[p.player,p.market].join("|");
+ if(!q1HistoryCache[key]){
+  q1HistoryCache[key]=fetch('/api/q1-history?player='+encodeURIComponent(p.player)+'&market='+encodeURIComponent(p.market),{cache:'no-store'})
+   .then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.detail||d.error||('API '+r.status));return d;})
+   .catch(e=>({error:e.message}));
+ }
+ return q1HistoryCache[key];
+}
+async function renderParlay(picks){
  const target=$('parlayCard');
- const legs=[];const seenGames=new Set(),seenPlayers=new Set();
- for(const p of picks){
-  if(p.side!=='OVER'||!(p.market==='player_points'&&Number(p.line)===2.5||p.market==='player_rebounds'&&Number(p.line)===0.5||p.market==='player_assists'&&Number(p.line)===0.5))continue;
-  if(seenGames.has(p.eventId)||seenPlayers.has(p.player))continue;
-  legs.push(p);seenGames.add(p.eventId);seenPlayers.add(p.player);
-  if(legs.length===5)break;
+ target.innerHTML='<div class="parlay-title"><b>1Q PARLAY PER GAME</b><span class="tag">VERIFYING Q1 HISTORY…</span></div><p class="picknote">Kinukuha ang aktuwal na first-quarter logs ng bawat player. 90–100% lamang ang papasa.</p>';
+ const candidates=(picks||[]).filter(p=>p.side==='OVER'&&(
+  p.market==='player_points'&&Number(p.line)===2.5||
+  p.market==='player_rebounds'&&Number(p.line)===0.5||
+  p.market==='player_assists'&&Number(p.line)===0.5));
+ if(!candidates.length){
+  target.innerHTML='<div class="parlay-title"><b>1Q PARLAY PER GAME</b><span class="tag">NO QUALIFIERS</span></div><p class="picknote">Walang eligible na 1Q prop candidates sa kasalukuyang slate.</p>';return;
  }
- if(legs.length<3){
-  target.innerHTML='<div class="parlay-title"><b>1Q PARLAY · 3–5 LEGS</b><span class="tag">WAIT FOR 3+</span></div><p class="picknote">Kailangan ng hindi bababa sa 3 valid first-quarter picks mula sa magkakaibang games. '+legs.length+' lang ang pumasa ngayon, kaya hindi muna tayo gagawa ng parlay.</p>';return;
+ const results=await Promise.all(candidates.map(async p=>({pick:p,history:await getVerifiedQ1History(p)})));
+ const byGame=new Map();
+ for(const item of results){
+  const h=item.history;
+  if(!h||h.error||h.qualifies!==true||h.sampleSize!==10||h.hitRate<90||h.hitRate>100)continue;
+  const id=item.pick.eventId;
+  if(!byGame.has(id))byGame.set(id,{matchup:item.pick.matchup,legs:[]});
+  const g=byGame.get(id);
+  if(!g.legs.some(x=>x.pick.player===item.pick.player&&x.pick.market===item.pick.market))g.legs.push(item);
  }
- const d=legs.reduce((acc,p)=>acc*americanToDecimal(p.bestOdds),1);
- target.innerHTML='<div class="parlay-title"><b>1Q PARLAY · '+legs.length+' LEGS</b><span class="tag">Q1 ONLY</span></div><div class="parlay-legs">'+legs.map(p=>'<div class="parlay-leg"><b>'+escapeHtml(p.player)+' · OVER</b><div>'+escapeHtml(p.marketLabel)+' · '+(p.market==='player_points'?'3+ points':p.market==='player_rebounds'?'1+ rebound':'1+ assist')+'</div><div>'+escapeHtml(p.matchup)+'</div><div class="hint">'+escapeHtml(p.bestBook)+' '+escapeHtml(p.bestOdds)+' · '+p.books+' books</div></div>').join('')+'</div><div class="parlay-title" style="margin-top:10px"><span class="hint">Combined odds equivalent</span><span class="parlay-total">'+decimalToAmerican(d)+'</span></div><p class="picknote">All legs are first-quarter markets and from different games. Combined odds are an estimate from the displayed individual prices; this is not a guarantee. Confirm the same lines are still available before placing.</p>';
+ const groups=[...byGame.values()];
+ if(!groups.length){
+  const errors=results.filter(x=>x.history?.error);
+  const low=results.filter(x=>x.history&&!x.history.error&&!x.history.qualifies).length;
+  target.innerHTML='<div class="parlay-title"><b>1Q PARLAY PER GAME</b><span class="tag">NO QUALIFIERS</span></div><p class="picknote">Walang player na pumasa sa 90–100% Q1 hit rate sa 10 pinakahuling completed appearances. '+low+' hindi umabot sa filter.'+(errors.length?' May '+errors.length+' history lookup na hindi available; tingnan ang BALLDONTLIE access/key.':'')+' Hindi tayo gagawa ng pilit na parlay.</p>';return;
+ }
+ target.innerHTML='<div class="parlay-title"><b>1Q PARLAY PER GAME</b><span class="tag">90–100% Q1 HIT RATE</span></div>'+
+ groups.map((g,i)=>{
+  const d=g.legs.reduce((acc,x)=>acc*americanToDecimal(x.pick.bestOdds),1);
+  return '<section class="parlay-game"><div class="parlay-title"><b>'+escapeHtml(g.matchup)+'</b><span class="tag">'+g.legs.length+' LEG'+(g.legs.length===1?'':'S')+'</span></div>'+
+   '<div class="parlay-legs">'+g.legs.map(x=>{
+    const p=x.pick,h=x.history;
+    const threshold=p.market==='player_points'?'3+ points':p.market==='player_rebounds'?'1+ rebound':'1+ assist';
+    return '<div class="parlay-leg"><b>'+escapeHtml(p.player)+' · OVER</b><div>'+threshold+' · '+escapeHtml(p.marketLabel)+'</div><div class="hint"><b>'+h.hitRate.toFixed(1)+'% Q1 hit rate</b> · '+h.hits+'/'+h.sampleSize+' games · verified period=1</div><div class="hint">'+escapeHtml(p.bestBook)+' '+escapeHtml(p.bestOdds)+'</div></div>';
+   }).join('')+'</div><div class="parlay-title" style="margin-top:8px"><span class="hint">Combined odds estimate</span><span class="parlay-total">'+decimalToAmerican(d)+'</span></div></section>';
+ }).join('')+
+ '<p class="picknote">Bawat parlay ay hiwalay kada matchup. Q1-only data mula sa BALLDONTLIE period=1; kailangan eksaktong 10 completed appearances at 90–100% hits. Historical rate ito, hindi garantiya ng susunod na laro. I-check pa rin ang live line bago tumaya.</p>';
 }
 function marketBadgeClass(label){const s=String(label||'').toLowerCase();if(s.includes('assist')||s.includes('(ast)'))return 'market-assists';if(s.includes('rebound')||s.includes('(reb)'))return 'market-rebounds';if(s.includes('point')||s.includes('(pts)'))return 'market-points';if(s.includes('pra')||s.includes('points +')||s.includes('rebounds +')||s.includes('fantasy'))return 'market-combo';return '';}
 function renderDailyPicks(picks,meta,locked){
