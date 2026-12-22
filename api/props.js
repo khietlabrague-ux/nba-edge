@@ -1,15 +1,8 @@
 const SPORT = "basketball_nba";
-const MARKETS = [
-  "player_points","player_rebounds","player_assists",
-  "player_points_assists","player_points_rebounds",
-  "player_points_rebounds_assists","player_rebounds_assists"
-];
+// SHURZY now focuses only on first-quarter points, rebounds and assists.
+const MARKETS = ["player_points","player_rebounds","player_assists"];
 const LABELS = {
-  player_points:"Points (PTS)", player_rebounds:"Rebounds (REB)", player_assists:"Assists (AST)",
-  player_points_assists:"Points + Assists (PA)",
-  player_points_rebounds:"Points + Rebounds (PR)",
-  player_points_rebounds_assists:"Points + Rebounds + Assists (PRA)",
-  player_rebounds_assists:"Rebounds + Assists (RA)"
+  player_points:"1Q Points (PTS)", player_rebounds:"1Q Rebounds (REB)", player_assists:"1Q Assists (AST)"
 };
 const implied = (price) => price < 0 ? (-price)/((-price)+100) : 100/(price+100);
 const decimal = (price) => price > 0 ? 1 + price/100 : 1 + 100/(-price);
@@ -28,7 +21,7 @@ module.exports = async function handler(req, res) {
   try {
     // PropLine bulk odds returns the full NBA slate and requested player props
     // in one request, which conserves the Free plan's daily request allowance.
-    const url = "https://api.prop-line.com/v1/sports/"+SPORT+"/odds?markets="+encodeURIComponent(MARKETS.join(","));
+    const url = "https://api.prop-line.com/v1/sports/"+SPORT+"/odds?markets="+encodeURIComponent(MARKETS.join(","))+"&period=q1";
     const oddsRes = await fetch(url, { headers:{ "X-API-Key":key, "Accept":"application/json" } });
     const remaining = oddsRes.headers.get("x-daily-remaining") || oddsRes.headers.get("ratelimit-remaining") || oddsRes.headers.get("x-ratelimit-remaining");
     const used = oddsRes.headers.get("x-daily-used") || null;
@@ -123,6 +116,10 @@ module.exports = async function handler(req, res) {
       const consensusLine=supported[0].g.line;
       for (const item of supported) {
         const g=item.g;
+        // Keep only the requested low first-quarter thresholds:
+        // Over 2.5 points = 3+ points; Over 0.5 rebounds/assists = 1+.
+        const targetLine=g.market==="player_points"?2.5:0.5;
+        if (g.line!==targetLine) { rejectedTrapLines++; continue; }
         if (Math.abs(g.line-consensusLine)>0.5) { rejectedTrapLines++; continue; }
         // Keep only the consensus line; don't allow a minority alternate line
         // to sneak through when the main line is clearly established.
@@ -133,7 +130,7 @@ module.exports = async function handler(req, res) {
         if (books.length<2) continue;
         const fairOver=books.reduce((sum,b)=>sum+b.overProb/(b.overProb+b.underProb),0)/books.length;
         const fairUnder=1-fairOver;
-        for (const side of ["over","under"]) {
+        for (const side of ["over"]) {
           const best=books.reduce((a,b)=>decimal(b[side])>decimal(a[side])?b:a);
           const fair=side==="over"?fairOver:fairUnder;
           const breakEven=implied(best[side]);
@@ -154,30 +151,20 @@ module.exports = async function handler(req, res) {
     // A 1XBET-backed line is one actually returned by the provider, not inferred availability.
     const has1XBet = (pick) => (pick.booksList||[]).some(b => /1xbet|onexbet/i.test(String(b.bookKey||"")+" "+String(b.book||"")));
     picks.sort((a,b)=>(Number(has1XBet(b))-Number(has1XBet(a))) || (b.marketPriceEdge-a.marketPriceEdge));
-    // Balanced shortlist: cap either side at 3 of 5 when enough
-    // positive-edge candidates exist on both sides. Never invent a pick:
-    // if one side has no positive edge, return fewer candidates instead.
-    const positive=picks.filter(p=>p.marketPriceEdge>0);
-    const over=positive.filter(p=>p.side==="OVER");
-    const under=positive.filter(p=>p.side==="UNDER");
+    // First-quarter OVER recommendations only. Keep at most one pick per player/game.
+    const positive=picks.filter(p=>p.side==="OVER"&&p.marketPriceEdge>0);
     const shortlist=[];
-    const addSide=(arr,limit)=>{ for (const p of arr) { if (shortlist.length>=5 || shortlist.filter(x=>x.side===p.side).length>=limit) continue; if (!shortlist.some(x=>x.eventId===p.eventId&&x.player===p.player&&x.market===p.market&&x.line===p.line&&x.side===p.side)) shortlist.push(p); } };
-    // Take the strongest from each side first, then fill remaining slots
-    // from the global ranking while retaining the 3-per-side ceiling.
-    addSide(over,3);
-    addSide(under,3);
-    for (const p of positive) {
-      if (shortlist.length>=5) break;
-      if (shortlist.filter(x=>x.side===p.side).length<3 &&
-          !shortlist.some(x=>x.eventId===p.eventId&&x.player===p.player&&x.market===p.market&&x.line===p.line&&x.side===p.side)) shortlist.push(p);
+    for(const p of positive){
+      if(shortlist.length>=5)break;
+      if(!shortlist.some(x=>x.eventId===p.eventId&&x.player===p.player))shortlist.push(p);
     }
     return res.status(200).json({
       status:shortlist.length?"ok":"no_props",
       message:shortlist.length
-        ?"PropLine returned cross-book-validated line candidates only. Trap filter rejected unsupported/outlier lines. No statistically validated recommendations are issued because player game logs, minutes, injuries, starters, pace, spread and opponent Defense-vs-Position feeds are not connected."
-        :"PropLine returned NBA games but no supported two-sided player-prop lines across at least two bookmakers for the requested markets.",
+        ?"First-quarter OVER candidates only: 3+ points (line 2.5), 1+ rebounds (line 0.5), or 1+ assists (line 0.5). Each line must be supported by at least two books. These are market-validated candidates, not guaranteed outcomes."
+        :"No first-quarter lines matched the requested 3+ points / 1+ rebounds / 1+ assists thresholds across at least two bookmakers.",
       provider:"PropLine",generatedAt:new Date().toISOString(),
-      eventsChecked:upcoming.length,marketsRequested:MARKETS,
+      eventsChecked:upcoming.length,marketsRequested:MARKETS,period:"q1",
       topPick:null,
       trapFilter:{enabled:true,rejectedOutlierLines:rejectedTrapLines,rejectedLinesWithFewerThanTwoBooks:rejectedLowBookLines},
       rankingBasis:"market_price_edge",
