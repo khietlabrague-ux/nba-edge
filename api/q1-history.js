@@ -1,6 +1,6 @@
 // Verified first-quarter player history from BALLDONTLIE NBA player stats.
 // period=1 is the first quarter; never substitute full-game totals.
-const BASE = "https://api.balldontlie.io/nba/v1";
+const BASE = "https://api.balldontlie.io/v1";
 const clean = s => String(s || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
 
 async function getJson(url, key) {
