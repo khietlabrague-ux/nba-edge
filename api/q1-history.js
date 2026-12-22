@@ -40,16 +40,21 @@ module.exports = async function handler(req, res) {
     const selected = exact || players.find(p => clean(p.first_name + " " + p.last_name).includes(clean(playerName)));
     if (!selected) return res.status(404).json({ error: "Player not found in BALLDONTLIE NBA player database.", player: playerName });
 
-    // Current and previous NBA seasons provide enough recent history without pulling the player's career.
-    const currentSeason = new Date().getUTCFullYear() >= 2026 ? 2026 : new Date().getUTCFullYear();
-    const url = BASE + "/stats?player_ids[]=" + selected.id +
-      "&period=1&seasons[]=" + currentSeason + "&seasons[]=" + (currentSeason - 1) +
-      "&per_page=100";
-    const response = await getJson(url, key);
-    const rows = (Array.isArray(response.data) ? response.data : [])
-      .filter(x => x && x.period === 1 && x.game && x.game.status_state === "final" &&
-        x.min !== null && x.min !== undefined && String(x.min).trim() !== "" && Number(x.min) > 0 &&
-        Number.isFinite(Number(x[statKey])))
+    // Query one season at a time: a single NBA season fits within the 100-row page
+    // for an individual player, and this avoids relying on undocumented sort order.
+    const currentSeason = new Date().getUTCFullYear();
+    const loadSeason = async season => {
+      const url = BASE + "/stats?player_ids[]=" + selected.id +
+        "&period=1&seasons[]=" + season + "&per_page=100";
+      const response = await getJson(url, key);
+      return (Array.isArray(response.data) ? response.data : []).filter(x =>
+        x && x.period === 1 && x.game && x.game.status_state === "final" &&
+        x.min !== null && x.min !== undefined && String(x.min).trim() !== "" &&
+        Number(x.min) > 0 && Number.isFinite(Number(x[statKey])));
+    };
+    let allRows = await loadSeason(currentSeason);
+    if (allRows.length < 10) allRows = allRows.concat(await loadSeason(currentSeason - 1));
+    const rows = [...new Map(allRows.map(x => [x.game?.id, x])).values()]
       .sort((a, b) => new Date(b.game.date) - new Date(a.game.date))
       .slice(0, 10);
 
